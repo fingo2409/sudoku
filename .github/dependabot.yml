@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /src
+    schedule:
+      interval: weekly
+    groups:
+      go-patch-and-minor:
+        update-types: [patch, minor]
+
+  - package-ecosystem: npm
+    directory: /src
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-patch-and-minor:
+        update-types: [patch, minor]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

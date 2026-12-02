@@ -1,0 +1,5 @@
+services:
+  sudoku:
+    image: sudoku:local
+    build:
+      context: .

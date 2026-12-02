@@ -1,0 +1,41 @@
+<section class="content-view">
+  <p class="eyebrow" data-i18n="stats.eyebrow">{{.Texts.stats.eyebrow}}</p>
+  <h1 data-i18n="stats.title">{{.Texts.stats.title}}</h1>
+  <p class="lede" data-i18n="stats.description">{{.Texts.stats.description}}</p>
+  <div class="stat-cards">
+    <article class="stat-card">
+      <span data-i18n="stats.played">{{.Texts.stats.played}}</span>
+      <strong id="stat-played">0</strong>
+    </article>
+    <article class="stat-card">
+      <span data-i18n="stats.won">{{.Texts.stats.won}}</span>
+      <strong id="stat-won">0</strong>
+    </article>
+    <article class="stat-card">
+      <span data-i18n="stats.lost">{{.Texts.stats.lost}}</span>
+      <strong id="stat-lost">0</strong>
+    </article>
+    <article class="stat-card">
+      <span data-i18n="stats.rate">{{.Texts.stats.rate}}</span>
+      <strong id="stat-rate">0%</strong>
+    </article>
+  </div>
+  <div class="table-card">
+    <h2 data-i18n="stats.timesTitle">{{.Texts.stats.timesTitle}}</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th data-i18n="stats.difficulty">{{.Texts.stats.difficulty}}</th>
+            <th data-i18n="stats.best">{{.Texts.stats.best}}</th>
+            <th data-i18n="stats.average">{{.Texts.stats.average}}</th>
+          </tr>
+        </thead>
+        <tbody id="stat-times"></tbody>
+      </table>
+    </div>
+  </div>
+  <button id="reset-stats" class="control-button danger-outline" type="button">
+    <span data-i18n="stats.reset">{{.Texts.stats.reset}}</span>
+  </button>
+</section>
