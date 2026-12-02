@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# Reusable workflows inherit the caller's github.workflow. Keep this group
+# distinct from the publishing workflow's group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: sudoku-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   checks:
@@ -42,7 +44,6 @@ jobs:
 
   container:
     name: Test container build
-    # Main, release and manual runs build the image in the publishing workflow.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     needs: checks
@@ -50,6 +51,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Validate Compose configurations
+        run: |
+          docker compose --env-file .env.example config --quiet
+          docker compose --env-file .env.example -f compose.yaml -f deploy/compose.build.yaml config --quiet
+          docker compose --env-file .env.example -f compose.yaml -f deploy/compose.limits.yaml config --quiet
+          docker compose --env-file .env.example -f compose.yaml -f deploy/compose.build.yaml -f deploy/compose.limits.yaml config --quiet
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

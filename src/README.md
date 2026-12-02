@@ -53,7 +53,7 @@ Accounts are optional. Usernames are ASCII, case-insensitive, and 3–32 charact
 
 Sessions use random 256-bit tokens stored as SHA-256 hashes in SQLite. They expire after 365 days of inactivity, with cookie renewal at most weekly. The session cookie uses `Secure`, `HttpOnly`, and `SameSite=Lax`. Mutations require the matching CSRF cookie and request header, and the request origin host is checked when supplied. The CSRF cookie uses `Secure` and `SameSite=Strict`. The app uses parameterized SQL for user inputs, Go's contextual HTML escaping, and a same-origin CSP without inline script or style allowances. Account API responses use `Cache-Control: no-store`.
 
-Terminate TLS at a trusted reverse proxy and preserve the external Host header. Plain HTTP on a LAN address can break secure cookies and service worker registration. The app does its own limiting by socket peer, so multiple users behind a reverse proxy can share a limit. Keep client-aware limits at the proxy if needed. The TLS endpoint can send HSTS for an HTTPS-only deployment. See the [security policy](../SECURITY.md) for disclosure.
+Terminate TLS at a trusted reverse proxy and preserve the external Host header. Plain HTTP on a LAN address can break secure cookies and service worker registration. The app does its own limiting by socket peer, so multiple users behind a reverse proxy can share a limit. Keep client-aware limits at the proxy if needed. The TLS endpoint can send HSTS for an HTTPS-only deployment. See the [security policy](../.github/SECURITY.md) for disclosure.
 
 ## Puzzle generation and gameplay
 
@@ -95,15 +95,41 @@ The formatting script checks Go files with `gofmt` and HTML, CSS, JavaScript, JS
 
 ## Docker build
 
+Run these commands from the repository root. Keep `compose.yaml` first so Compose resolves the build context and project directory from the root. The [build overlay](../deploy/compose.build.yaml) selects `sudoku:local` and can be combined with the limits overlay by adding `-f deploy/compose.limits.yaml` before `up`.
+
 ```sh
-docker compose -f compose.yaml -f compose.build.yaml up -d --build
+docker compose -f compose.yaml -f deploy/compose.build.yaml up -d --build
 # Or build the image directly.
 docker build -t sudoku:local .
 ```
 
 BuildKit compiles on the builder platform for `TARGETOS` and `TARGETARCH`. The final `scratch` image contains the static executable, an owned data directory, and license notices. It runs as UID/GID 65532 and uses the executable itself to probe `/healthz`. Use `/readyz` to check SQLite availability. For bind mounts, grant UID/GID 65532 write access to the host directory before starting. Docker initializes new named volumes with the image directory ownership.
 
-The [Docker workflow](../.github/workflows/docker.yml) runs the same checks as CI for its exact ref before publishing both platforms. Publication runs in the upstream `fingo2409/sudoku` repository and uses its lowercase name and `GITHUB_TOKEN` to publish GHCR images, with OCI labels, SBOM, and build provenance. Main builds receive `main` and a commit SHA tag. A release ref must match `v` plus [SUDOKU_VERSION](../SUDOKU_VERSION). Stable releases also publish the major, major.minor, and `latest` tags. Publish stable version tags in ascending order and wait for each publish to complete before pushing the next stable tag. Pre-releases receive their full version and SHA tag. The workflows pin dependencies to commit SHAs and record the corresponding release versions next to the pins.
+## CI and image publishing
+
+| Event | Checks | Container result |
+| --- | --- | --- |
+| Push to `main` | Go tests, race detector, vet, build, frontend tests, and formatting | CI only |
+| Pull request | Same CI checks and Compose configuration validation | Linux AMD64 and ARM64 test build with read-only permissions |
+| Push of a `v*` tag | Version validation followed by the same CI checks | Linux AMD64 and ARM64 images published to GHCR after CI succeeds |
+| Manual run on a `v*` tag | Same validation and CI checks as a tag push | Release image published for both platforms |
+
+The [CI workflow](../.github/workflows/ci.yml) runs for documentation changes too. This keeps the named checks available to branch protection. The [publishing workflow](../.github/workflows/docker.yml) accepts only version tags in `fingo2409/sudoku`, including for manual runs. Actions are pinned to commit SHAs. Published images include OCI labels, an SBOM, and build provenance. Builds reuse the GitHub Actions cache.
+
+### Release process
+
+1. Set [SUDOKU_VERSION](../SUDOKU_VERSION) to the intended SemVer version without build metadata. Update the changelog and, for a stable release, the pinned image in [compose.yaml](../compose.yaml) and the version in the [public README](../README.md).
+2. After CI passes on the release commit, create and push a tag matching `v` plus `SUDOKU_VERSION`. The publishing workflow validates the version against the tagged commit before running CI and building the image.
+3. Confirm the publishing run succeeded and the expected tags are available on GHCR. Publish stable versions in ascending order and wait for each publish to complete before pushing the next stable tag. A manual rerun on an older stable tag can move `latest` back to that version.
+
+Images are published to `ghcr.io/fingo2409/sudoku`.
+
+| Build | Image tags |
+| --- | --- |
+| Stable release, for example `v0.3.2` | `0.3.2` and `latest` |
+| Prerelease, for example `v0.3.2-rc.1` | `0.3.2-rc.1` |
+
+Compose uses a fixed release tag by default. To follow stable releases, set the image in `compose.yaml` to `ghcr.io/fingo2409/sudoku:latest`. Run `docker compose pull` and then `docker compose up -d` to apply an update.
 
 ## Deployment
 
@@ -119,10 +145,10 @@ These are operator-provided resource settings. They describe a deployment config
 | Docker optional limit               | 0.2  | 128 MiB |
 | Docker optional limit with headroom | 0.5  | 256 MiB |
 
-Kubernetes requests reserve scheduling capacity. Docker CPU and memory settings here are runtime limits. The default Compose file leaves resources unrestricted. To apply the optional limits, use [compose.limits.yaml](../compose.limits.yaml):
+Kubernetes requests reserve scheduling capacity. Docker CPU and memory settings here are runtime limits. The default Compose file leaves resources unrestricted. To apply the optional limits, use [deploy/compose.limits.yaml](../deploy/compose.limits.yaml):
 
 ```sh
-docker compose -f compose.yaml -f compose.limits.yaml up -d
+docker compose -f compose.yaml -f deploy/compose.limits.yaml up -d
 ```
 
 For more headroom, change the overlay to `cpus: 0.5` and `mem_limit: 256m`, and adjust `GOMEMLIMIT` if needed. Observe usage during sign-ins and puzzle generation before choosing limits. The optional Go memory setting is a soft runtime target. Container limits apply to all memory used by the process.

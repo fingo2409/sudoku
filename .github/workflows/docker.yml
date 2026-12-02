@@ -1,19 +1,23 @@
 name: Publish container
 on:
   push:
-    branches: [main]
     tags: [v*]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# The called CI workflow owns concurrency. Using the same group here and in
-# that workflow would let the called workflow cancel its own caller.
+# Keep this group separate from the reusable CI workflow.
+concurrency:
+  group: publish-sudoku-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   metadata:
     name: Validate ref and image tags
-    if: github.repository == 'fingo2409/sudoku' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: >-
+      github.repository == 'fingo2409/sudoku' &&
+      startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     outputs:
       tags: ${{ steps.image.outputs.tags }}
@@ -31,25 +35,20 @@ jobs:
           from pathlib import Path
 
           image = "ghcr.io/" + os.environ["GITHUB_REPOSITORY"].lower()
-          ref = os.environ["GITHUB_REF"]
           version = Path("SUDOKU_VERSION").read_text().strip()
           number = r"(?:0|[1-9][0-9]*)"
           identifier = rf"(?:{number}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
-          pattern = rf"({number})\.({number})\.({number})(?:-({identifier}(?:\.{identifier})*))?"
+          pattern = rf"{number}\.{number}\.{number}(?:-(?P<prerelease>{identifier}(?:\.{identifier})*))?"
           match = re.fullmatch(pattern, version)
           if match is None or len(version) > 128:
               raise SystemExit("SUDOKU_VERSION must be SemVer without build metadata for OCI tagging")
 
-          tags = ["sha-" + os.environ["GITHUB_SHA"]]
-          if ref == "refs/heads/main":
-              tags.append("main")
-          elif ref == "refs/tags/v" + version:
-              tags.append(version)
-              if match.group(4) is None:
-                  major, minor = match.group(1, 2)
-                  tags.extend([f"{major}.{minor}", major, "latest"])
-          else:
+          if os.environ["GITHUB_REF"] != f"refs/tags/v{version}":
               raise SystemExit("Release tag must match v followed by SUDOKU_VERSION")
+
+          tags = [version]
+          if match.group("prerelease") is None:
+              tags.append("latest")
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"version={version}", file=output)
@@ -64,9 +63,6 @@ jobs:
   publish:
     needs: [metadata, tests]
     runs-on: ubuntu-latest
-    concurrency:
-      group: publish-sudoku-${{ github.ref }}
-      cancel-in-progress: ${{ github.ref_type == 'branch' }}
     permissions:
       contents: read
       packages: write

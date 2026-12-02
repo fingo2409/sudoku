@@ -15,17 +15,17 @@ Sudoku is a lightweight, self-hosted progressive web app for classic 9×9 Sudoku
 
 ## Quick start
 
-Compose uses the Sudoku release image. Copy the sample environment file if you want to customize the bind address, host port, or database path.
+From the repository root, start Sudoku with Docker Compose.
 
 ```sh
-cp .env.example .env
-docker compose pull
 docker compose up -d
 ```
 
+To customize the bind address, host port, or database path, copy `.env.example` to `.env` and edit the settings before starting.
+
 Open <http://localhost:8080>. Set `SUDOKU_PORT` to change the host port. Use HTTPS for accounts and PWA features when accessing Sudoku from another device. Compose keeps the SQLite database in a named volume.
 
-Images are published to `ghcr.io/fingo2409/sudoku` for Linux AMD64 and ARM64. The default uses the `0.3.1` release tag. The `main` tag follows the main branch, and `latest` follows stable releases. See the [local build instructions](src/README.md#docker-build) if the package is unavailable or you want to build from source.
+Release images are available for Linux AMD64 and ARM64. Compose pins `ghcr.io/fingo2409/sudoku:0.3.1` by default. To follow the current stable release, set the image in `compose.yaml` to `ghcr.io/fingo2409/sudoku:latest` and run `docker compose pull` followed by `docker compose up -d` when updating. See the [local build instructions](src/README.md#docker-build) to build from source.
 
 ## Resource requirements
 
@@ -33,4 +33,4 @@ The operator-provided Kubernetes configuration requests 10m CPU and 16Mi memory,
 
 ## Documentation and license
 
-See the [technical documentation](src/README.md) for development, configuration, deployment, and synchronization details. Sudoku is released under the [MIT License](LICENSE).
+See the [technical documentation](src/README.md) for development, configuration, deployment, and synchronization details. See the [contributing guide](.github/CONTRIBUTING.md) to submit changes and the [security policy](.github/SECURITY.md) to report vulnerabilities. Sudoku is released under the [MIT License](LICENSE).
