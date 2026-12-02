@@ -107,13 +107,22 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/locales/') || url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {
-        const language = url.searchParams.get('lang') === 'en' ? 'en' : 'de';
-        const cacheKey = url.pathname.startsWith('/locales/')
+        const isLocale = url.pathname.startsWith('/locales/');
+        const language = (url.searchParams.get('lang') || '')
+          .trim()
+          .toLowerCase()
+          .split(/[-_]/, 1)[0];
+        const cacheKey = isLocale
           ? url.pathname
-          : `/manifest.webmanifest?lang=${language}`;
+          : `/manifest.webmanifest?lang=${language === 'de' ? 'de' : 'en'}`;
         try {
           const response = await fetch(request, { cache: 'no-cache' });
-          if (response.ok) await cache.put(cacheKey, response.clone());
+          if (response.ok) {
+            const responseKey = isLocale
+              ? cacheKey
+              : `/manifest.webmanifest?lang=${response.headers.get('Content-Language') === 'de' ? 'de' : 'en'}`;
+            await cache.put(responseKey, response.clone());
+          }
           return response;
         } catch {
           const cached = await cache.match(cacheKey);

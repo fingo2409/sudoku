@@ -1,3 +1,4 @@
+export const DEFAULT_LANGUAGE = 'en';
 export const SUPPORTED_LANGUAGES = ['de', 'en'];
 export const LANGUAGE_STORAGE_KEY = 'sudoku.language.v1';
 
@@ -12,7 +13,7 @@ export function detectLanguage(preferences = []) {
     const language = supportedLanguage(preference);
     if (language) return language;
   }
-  return 'de';
+  return DEFAULT_LANGUAGE;
 }
 
 export function readLanguagePreference(storage) {
@@ -38,9 +39,12 @@ export function saveLanguagePreference(language, storage) {
   }
 }
 
-export function createTranslator(messages) {
+export function createTranslator(messages, fallbackMessages = messages) {
   return (key, params = {}) => {
-    const value = key.split('.').reduce((current, part) => current?.[part], messages);
+    const path = key.split('.');
+    const lookup = (catalog) => path.reduce((current, part) => current?.[part], catalog);
+    const localized = lookup(messages);
+    const value = typeof localized === 'string' ? localized : lookup(fallbackMessages);
     if (typeof value !== 'string') return key;
     return value.replace(/\{([^}]+)\}/g, (match, name) =>
       Object.hasOwn(params, name) ? String(params[name]) : match,
@@ -49,7 +53,7 @@ export function createTranslator(messages) {
 }
 
 export async function fetchLocale(language, fetcher = globalThis.fetch) {
-  const supported = supportedLanguage(language) || 'de';
+  const supported = supportedLanguage(language) || DEFAULT_LANGUAGE;
   const response = await fetcher(`/locales/${supported}.json`, { cache: 'force-cache' });
   if (!response.ok) throw new Error('locale unavailable');
   return response.json();

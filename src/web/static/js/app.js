@@ -27,9 +27,9 @@ import {
 import {
   applyTranslations,
   createTranslator,
-  detectLanguage,
+  chooseInitialLanguage,
+  DEFAULT_LANGUAGE,
   fetchLocale,
-  readLanguagePreference,
   saveLanguagePreference,
   SUPPORTED_LANGUAGES,
 } from './i18n.js';
@@ -40,8 +40,10 @@ let notesMode = false;
 let currentView = viewForPath(window.location.pathname) || 'game';
 let tickHandle;
 const timer = createGameTimer({ elapsedMs: store.game?.elapsedMs || 0 });
-let language =
-  readLanguagePreference() || detectLanguage([...(navigator.languages || []), navigator.language]);
+let language = chooseInitialLanguage(undefined, [
+  ...(navigator.languages || []),
+  navigator.language,
+]);
 let translate = (key) => key;
 let hasTranslator = false;
 let languageRequest = 0;
@@ -128,8 +130,12 @@ function createTabId() {
 async function changeLanguage(requestedLanguage, manual = false) {
   const request = ++languageRequest;
   let messages;
+  let fallbackMessages;
   try {
-    messages = await loadLocale(requestedLanguage);
+    [messages, fallbackMessages] = await Promise.all([
+      loadLocale(requestedLanguage),
+      loadLocale(DEFAULT_LANGUAGE).catch(() => undefined),
+    ]);
   } catch {
     if (hasTranslator) showError('errors.localeLoad');
     return;
@@ -137,10 +143,12 @@ async function changeLanguage(requestedLanguage, manual = false) {
   if (request !== languageRequest) return;
 
   language = requestedLanguage;
-  translate = createTranslator(messages);
+  translate = createTranslator(messages, fallbackMessages);
   hasTranslator = true;
   if (manual) saveLanguagePreference(language);
   document.documentElement.lang = language;
+  const manifest = $('link[rel="manifest"]');
+  if (manifest) manifest.href = `/manifest.webmanifest?lang=${language}`;
   document.title = translate('app.title');
   const description = $('meta[name="description"]');
   if (description) description.content = translate('app.description');
@@ -946,8 +954,8 @@ document.addEventListener('click', (event) => {
 
   const languageButton = event.target.closest('[data-language]');
   if (languageButton) {
-    if (languageButton.dataset.language !== language)
-      void changeLanguage(languageButton.dataset.language, true);
+    if (languageButton.dataset.language === language) saveLanguagePreference(language);
+    else void changeLanguage(languageButton.dataset.language, true);
     return;
   }
 

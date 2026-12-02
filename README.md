@@ -11,7 +11,7 @@ Sudoku is a lightweight, self-hosted progressive web app for classic 9×9 Sudoku
 - Saved games, a timer that pauses in the background, and statistics including wins, losses, and best times.
 - Optional accounts for synchronizing games and statistics across devices.
 - Installable PWA for mobile and desktop. After the first online visit, download puzzles for offline play and replenish the supply when back online.
-- English and German interfaces with light, dark, and system themes.
+- English and German interfaces with light, dark, and system themes. The app uses your saved language or the first supported browser language and defaults to English.
 
 ## Quick start
 
@@ -25,7 +25,7 @@ docker compose up -d
 
 Open <http://localhost:8080>. Set `SUDOKU_PORT` to change the host port. Use HTTPS for accounts and PWA features when accessing Sudoku from another device. Compose keeps the SQLite database in a named volume.
 
-Images are published to `ghcr.io/fingo2409/sudoku` for Linux AMD64 and ARM64. The default uses the `0.3.0` release tag. The `main` tag follows the main branch, and `latest` follows stable releases. See the [local build instructions](src/README.md#docker-build) if the package is unavailable or you want to build from source.
+Images are published to `ghcr.io/fingo2409/sudoku` for Linux AMD64 and ARM64. The default uses the `0.3.1` release tag. The `main` tag follows the main branch, and `latest` follows stable releases. See the [local build instructions](src/README.md#docker-build) if the package is unavailable or you want to build from source.
 
 ## Resource requirements
 

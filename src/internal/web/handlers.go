@@ -55,6 +55,8 @@ func New() (*Server, error) {
 	return NewWithDatabase(":memory:")
 }
 
+const defaultLanguage = "en"
+
 func NewWithDatabase(databasePath string) (*Server, error) {
 	t, err := template.ParseFS(files, "templates/*.html")
 	if err != nil {
@@ -85,8 +87,11 @@ func NewWithDatabase(databasePath string) (*Server, error) {
 		localeTree[language] = nested
 		localeJSON[language] = data
 	}
-	if !sameKeys(locales["de"], locales["en"]) {
-		return nil, fmt.Errorf("German and English locale keys differ")
+	applyLocaleFallback(localeTree["de"], localeTree[defaultLanguage])
+	for key, value := range locales[defaultLanguage] {
+		if _, ok := locales["de"][key]; !ok {
+			locales["de"][key] = value
+		}
 	}
 	buildID, err := buildFingerprint()
 	if err != nil {
@@ -317,7 +322,7 @@ func (s *Server) requestLanguage(r *http.Request) string {
 			return language
 		}
 	}
-	return "de"
+	return defaultLanguage
 }
 
 func supportedLanguage(value string) (string, bool) {
@@ -347,16 +352,17 @@ func flattenMessages(prefix string, value any, messages map[string]string) error
 	return nil
 }
 
-func sameKeys(first, second map[string]string) bool {
-	if len(first) != len(second) {
-		return false
-	}
-	for key := range first {
-		if _, ok := second[key]; !ok {
-			return false
+func applyLocaleFallback(messages, fallback map[string]any) {
+	for key, value := range fallback {
+		switch localized := messages[key].(type) {
+		case nil:
+			messages[key] = value
+		case map[string]any:
+			if nested, ok := value.(map[string]any); ok {
+				applyLocaleFallback(localized, nested)
+			}
 		}
 	}
-	return true
 }
 
 type apiResponse struct {

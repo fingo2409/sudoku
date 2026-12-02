@@ -40,10 +40,15 @@ function memoryStorage(initial = {}) {
   };
 }
 
-test('browser language detection supports German and English with German fallback', () => {
+test('browser language detection supports German and English with English fallback', () => {
   assert.equal(detectLanguage(['fr-CA', 'en-US']), 'en');
-  assert.equal(detectLanguage(['de-AT']), 'de');
-  assert.equal(detectLanguage(['fr-FR']), 'de');
+  for (const variant of ['de-DE', 'de-AT', 'de-CH']) {
+    assert.equal(detectLanguage(['fr-FR', variant, 'en-GB']), 'de');
+  }
+  assert.equal(detectLanguage(['en-GB', 'de-DE']), 'en');
+  assert.equal(detectLanguage(['fr-FR']), 'en');
+  assert.equal(detectLanguage([undefined]), 'en');
+  assert.equal(detectLanguage(), 'en');
 });
 
 test('manual language preference is stored and takes precedence over browser settings', () => {
@@ -52,6 +57,10 @@ test('manual language preference is stored and takes precedence over browser set
   assert.equal(saveLanguagePreference('de', storage), true);
   assert.equal(readLanguagePreference(storage), 'de');
   assert.equal(chooseInitialLanguage(storage, ['en-US']), 'de');
+  assert.equal(chooseInitialLanguage(storage, ['fr-FR']), 'de');
+  assert.equal(storage.getItem(LANGUAGE_STORAGE_KEY), 'de');
+  assert.equal(saveLanguagePreference('en', storage), true);
+  assert.equal(chooseInitialLanguage(storage, ['de-CH']), 'en');
   assert.equal(saveLanguagePreference('fr', storage), false);
 });
 
@@ -149,4 +158,21 @@ test('HTMX-swapped fragments can be translated with the active locale', () => {
 
   assert.equal(textElement.textContent, 'Statistics');
   assert.equal(labelElement.attributes['aria-label'], 'Sudoku board, 9 by 9');
+});
+
+test('missing translations use English without replacing available German text', () => {
+  const translate = createTranslator({ game: { boardLabel: 'Sudoku-Spielfeld' } }, locales.en);
+  assert.equal(translate('game.boardLabel'), 'Sudoku-Spielfeld');
+  assert.equal(translate('game.mistakesCount', { count: 2 }), '2 / 3');
+  assert.equal(translate('not.a.key'), 'not.a.key');
+});
+
+test('locale loading defaults to English for unsupported or missing languages', async () => {
+  for (const language of ['fr-FR', undefined]) {
+    const messages = await fetchLocale(language, async (url) => {
+      assert.equal(url, '/locales/en.json');
+      return { ok: true, json: async () => locales.en };
+    });
+    assert.equal(messages, locales.en);
+  }
 });

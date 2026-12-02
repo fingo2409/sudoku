@@ -87,6 +87,8 @@ test('service worker precaches the offline shell and activates a completed updat
     '/static/js/account-sync.js',
     '/locales/de.json',
     '/locales/en.json',
+    '/manifest.webmanifest?lang=de',
+    '/manifest.webmanifest?lang=en',
     '/static/css/style.css',
   ])
     assert.ok(worker.cache.requests.includes(path), `missing cached asset ${path}`);
@@ -219,4 +221,45 @@ test('cached locale files fall back offline after a fresh network check', async 
   });
   assert.deepEqual(await response, { cached: 'English locale' });
   assert.equal(requests, 1);
+});
+
+test('offline manifests default to English and retain explicit German variants', async () => {
+  let offline = false;
+  const german = {
+    ok: true,
+    headers: new Headers({ 'Content-Language': 'de' }),
+    clone() {
+      return this;
+    },
+  };
+  const worker = serviceWorker({
+    fetcher: async () => {
+      if (offline) throw new Error('offline');
+      return german;
+    },
+  });
+  const english = { cached: 'English manifest' };
+  worker.cached.set('/manifest.webmanifest?lang=en', english);
+
+  function manifest(query) {
+    let response;
+    worker.listeners.get('fetch')({
+      request: {
+        url: `https://sudoku.example/manifest.webmanifest${query}`,
+        method: 'GET',
+        mode: 'cors',
+      },
+      respondWith(promise) {
+        response = promise;
+      },
+    });
+    return response;
+  }
+
+  assert.equal(await manifest(''), german);
+  offline = true;
+  assert.equal(await manifest(''), english);
+  assert.equal(await manifest('?lang=fr-FR'), english);
+  assert.equal(await manifest('?lang=en-GB'), english);
+  assert.equal(await manifest('?lang=de-CH'), german);
 });

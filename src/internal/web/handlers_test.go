@@ -347,3 +347,62 @@ func TestPNGIconsAreServed(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultLanguageForInitialHTMLAndManifest(t *testing.T) {
+	server, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	handler := server.Handler()
+
+	for _, tc := range []struct {
+		accept, want, label string
+	}{
+		{"", "en", "Difficulty"},
+		{"fr-FR, es-ES;q=0.8", "en", "Difficulty"},
+		{"fr-FR, en-GB;q=0.8", "en", "Difficulty"},
+		{"fr-FR, de-DE;q=0.8", "de", "Schwierigkeit"},
+		{"de-AT", "de", "Schwierigkeit"},
+		{"de-CH", "de", "Schwierigkeit"},
+	} {
+		for _, path := range []string{"/", "/manifest.webmanifest"} {
+			request := httptest.NewRequest("GET", path, nil)
+			request.Header.Set("Accept-Language", tc.accept)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if got := response.Header().Get("Content-Language"); got != tc.want {
+				t.Errorf("%s with %q returned Content-Language %q, want %q", path, tc.accept, got, tc.want)
+			}
+			body := response.Body.String()
+			if path == "/" && (!strings.Contains(body, `<html lang="`+tc.want+`">`) ||
+				!strings.Contains(body, tc.label) || !strings.Contains(body, `/manifest.webmanifest?lang=`+tc.want)) {
+				t.Errorf("initial HTML with %q did not render in %s", tc.accept, tc.want)
+			}
+			if path == "/manifest.webmanifest" && !strings.Contains(body, `"lang":"`+tc.want+`"`) {
+				t.Errorf("manifest with %q did not render in %s", tc.accept, tc.want)
+			}
+		}
+	}
+}
+
+func TestLocaleFallbackInRenderedPage(t *testing.T) {
+	server, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	app := server.localeTree["de"]["app"].(map[string]any)
+	delete(app, "description")
+	applyLocaleFallback(server.localeTree["de"], server.localeTree[defaultLanguage])
+
+	request := httptest.NewRequest("GET", "/", nil)
+	request.Header.Set("Accept-Language", "de")
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, request)
+	body := response.Body.String()
+	if !strings.Contains(body, "A calm, self-hosted Sudoku game.") || !strings.Contains(body, "Schwierigkeit") {
+		t.Fatal("German page did not preserve German text and fill the missing description in English")
+	}
+}
