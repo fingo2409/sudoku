@@ -1,0 +1,13 @@
+{
+  "name": "sudoku-pwa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test web/static/js/*.test.js",
+    "format:check": "sh scripts/check-format.sh",
+    "prettier:check": "prettier --check --ignore-path ../.prettierignore \"**/*.html\" \"**/*.css\" \"**/*.js\" \"**/*.json\" ../README.md"
+  },
+  "devDependencies": {
+    "prettier": "3.9.10"
+  }
+}

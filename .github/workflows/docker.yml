@@ -1,0 +1,97 @@
+name: Publish container
+on:
+  push:
+    branches: [main]
+    tags: [v*]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The called CI workflow owns concurrency. Using the same group here and in
+# that workflow would let the called workflow cancel its own caller.
+jobs:
+  metadata:
+    name: Validate ref and image tags
+    if: github.repository == 'fingo2409/sudoku' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    outputs:
+      tags: ${{ steps.image.outputs.tags }}
+      version: ${{ steps.image.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve image metadata
+        id: image
+        shell: python
+        run: |
+          import os
+          import re
+          from pathlib import Path
+
+          image = "ghcr.io/" + os.environ["GITHUB_REPOSITORY"].lower()
+          ref = os.environ["GITHUB_REF"]
+          version = Path("SUDOKU_VERSION").read_text().strip()
+          number = r"(?:0|[1-9][0-9]*)"
+          identifier = rf"(?:{number}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          pattern = rf"({number})\.({number})\.({number})(?:-({identifier}(?:\.{identifier})*))?"
+          match = re.fullmatch(pattern, version)
+          if match is None or len(version) > 128:
+              raise SystemExit("SUDOKU_VERSION must be SemVer without build metadata for OCI tagging")
+
+          tags = ["sha-" + os.environ["GITHUB_SHA"]]
+          if ref == "refs/heads/main":
+              tags.append("main")
+          elif ref == "refs/tags/v" + version:
+              tags.append(version)
+              if match.group(4) is None:
+                  major, minor = match.group(1, 2)
+                  tags.extend([f"{major}.{minor}", major, "latest"])
+          else:
+              raise SystemExit("Release tag must match v followed by SUDOKU_VERSION")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"version={version}", file=output)
+              print("tags=" + ",".join(f"{image}:{tag}" for tag in tags), file=output)
+
+  tests:
+    needs: metadata
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [metadata, tests]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish-sudoku-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref_type == 'branch' }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,push=true,oci-mediatypes=true
+          tags: ${{ needs.metadata.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.metadata.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=sudoku
+          cache-to: type=gha,mode=max,scope=sudoku
+          sbom: true
+          provenance: mode=max

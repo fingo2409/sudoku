@@ -1,0 +1,123 @@
+<section class="content-view">
+  <p class="eyebrow" data-i18n="settings.eyebrow">{{.Texts.settings.eyebrow}}</p>
+  <h1 data-i18n="settings.title">{{.Texts.settings.title}}</h1>
+  <p class="lede" data-i18n="theme.stored">{{.Texts.theme.stored}}</p>
+  <div class="settings-card">
+    <label for="theme-select" data-i18n="theme.label">{{.Texts.theme.label}}</label>
+    <select id="theme-select">
+      <option value="system" data-i18n="theme.system">{{.Texts.theme.system}}</option>
+      <option value="light" data-i18n="theme.light">{{.Texts.theme.light}}</option>
+      <option value="dark" data-i18n="theme.dark">{{.Texts.theme.dark}}</option>
+    </select>
+  </div>
+  <div class="settings-card">
+    <label for="auto-clean-notes" data-i18n="settings.autoCleanNotes">
+      {{.Texts.settings.autoCleanNotes}}
+    </label>
+    <input id="auto-clean-notes" type="checkbox" checked />
+  </div>
+  <section class="settings-card account-card" aria-labelledby="account-title">
+    <div class="account-copy">
+      <strong id="account-title" data-i18n="account.title">{{.Texts.account.title}}</strong>
+      <p data-i18n="account.description">{{.Texts.account.description}}</p>
+      <p id="account-status" data-i18n="account.guestStatus">{{.Texts.account.guestStatus}}</p>
+      <p id="account-last-sync" hidden></p>
+    </div>
+    <div class="account-actions">
+      <div id="account-anonymous">
+        <p data-i18n="account.optional">{{.Texts.account.optional}}</p>
+        <button id="account-show-register" class="control-button" type="button">
+          <span data-i18n="account.create">{{.Texts.account.create}}</span>
+        </button>
+        <button id="account-show-login" class="control-button" type="button">
+          <span data-i18n="account.login">{{.Texts.account.login}}</span>
+        </button>
+      </div>
+      <div id="account-authenticated" hidden>
+        <p>
+          <span data-i18n="account.signedInAs">{{.Texts.account.signedInAs}}</span>
+          <strong id="account-username"></strong>
+        </p>
+        <button id="account-sync-now" class="control-button" type="button">
+          <span data-i18n="account.syncNow">{{.Texts.account.syncNow}}</span>
+        </button>
+        <button id="account-import-now" class="control-button" type="button" hidden>
+          <span data-i18n="account.importLocal">{{.Texts.account.importLocal}}</span>
+        </button>
+        <button id="account-logout" class="control-button" type="button">
+          <span data-i18n="account.logout">{{.Texts.account.logout}}</span>
+        </button>
+        <button id="account-delete" class="control-button" type="button">
+          <span data-i18n="account.delete">{{.Texts.account.delete}}</span>
+        </button>
+      </div>
+    </div>
+    <form id="account-form" class="account-form" hidden>
+      <label for="account-username-input" data-i18n="account.username"
+        >{{.Texts.account.username}}</label
+      >
+      <input
+        id="account-username-input"
+        name="username"
+        autocomplete="username"
+        minlength="3"
+        maxlength="32"
+        required
+      />
+      <label for="account-password" data-i18n="account.password">{{.Texts.account.password}}</label>
+      <input
+        id="account-password"
+        name="password"
+        type="password"
+        autocomplete="new-password"
+        minlength="10"
+        maxlength="128"
+        required
+      />
+      <label
+        id="account-password-confirm-label"
+        for="account-password-confirm"
+        data-i18n="account.passwordConfirm"
+        hidden
+        >{{.Texts.account.passwordConfirm}}</label
+      >
+      <input
+        id="account-password-confirm"
+        name="passwordConfirmation"
+        type="password"
+        autocomplete="new-password"
+        minlength="10"
+        maxlength="128"
+        hidden
+      />
+      <button id="account-submit" class="control-button primary" type="submit">
+        <span id="account-submit-label" data-i18n="account.create">{{.Texts.account.create}}</span>
+      </button>
+      <button id="account-cancel" class="text-button" type="button">
+        <span data-i18n="account.cancel">{{.Texts.account.cancel}}</span>
+      </button>
+    </form>
+    <p id="account-message" class="account-message" role="status" aria-live="polite"></p>
+  </section>
+  <section class="settings-card offline-settings" aria-labelledby="offline-title">
+    <div>
+      <strong id="offline-title" data-i18n="offline.title">{{.Texts.offline.title}}</strong>
+      <p id="offline-ready" data-i18n="offline.checking">{{.Texts.offline.checking}}</p>
+      <p id="offline-connection" data-i18n="offline.checking">{{.Texts.offline.checking}}</p>
+      <ul id="offline-counts" class="offline-counts" aria-live="polite"></ul>
+      <p id="offline-last-updated" data-i18n="offline.neverUpdated">
+        {{.Texts.offline.neverUpdated}}
+      </p>
+      <p id="offline-refresh-status" aria-live="polite"></p>
+    </div>
+    <button id="offline-refresh" class="control-button" type="button">
+      <span data-i18n="offline.refresh">{{.Texts.offline.refresh}}</span>
+    </button>
+  </section>
+  <div class="settings-card">
+    <div>
+      <strong data-i18n="theme.localTitle">{{.Texts.theme.localTitle}}</strong>
+      <p data-i18n="theme.localDescription">{{.Texts.theme.localDescription}}</p>
+    </div>
+  </div>
+</section>

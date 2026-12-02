@@ -1,0 +1,6 @@
+services:
+  sudoku:
+    cpus: 0.2
+    mem_limit: 128m
+    environment:
+      GOMEMLIMIT: 96MiB

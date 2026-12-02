@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="{{.Language}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4f6f2" />
+    <meta name="description" content="{{.Texts.app.description}}" />
+    <meta name="htmx-config" content='{"includeIndicatorStyles":false}' />
+    <link rel="manifest" href="/manifest.webmanifest?lang={{.Language}}" />
+    <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/static/icons/icon-192.png?v=2" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v=2" sizes="180x180" />
+    <link rel="stylesheet" href="/static/css/style.css" />
+    <title>{{.Texts.app.title}}</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" data-view="game">
+          <span class="brand-mark" aria-hidden="true">▦</span>
+          <span>Sudoku</span>
+          <span
+            id="offline-status"
+            class="offline-status"
+            role="img"
+            aria-label="{{.Texts.offline.offline}}"
+            data-i18n-aria-label="offline.offline"
+            title="{{.Texts.offline.offline}}"
+            data-i18n-title="offline.offline"
+            >⌁̸</span
+          >
+        </a>
+        <nav class="navigation" aria-label="{{.Texts.nav.label}}" data-i18n-aria-label="nav.label">
+          <a href="/" class="nav-link active" data-view="game" data-i18n="nav.game"
+            >{{.Texts.nav.game}}</a
+          >
+          <a href="/stats" class="nav-link" data-view="stats" data-i18n="nav.stats"
+            >{{.Texts.nav.stats}}</a
+          >
+          <a href="/settings" class="nav-link" data-view="settings" data-i18n="nav.settings"
+            >{{.Texts.nav.settings}}</a
+          >
+        </nav>
+        <div
+          class="language-switch"
+          role="group"
+          aria-label="{{.Texts.language.switchLabel}}"
+          data-i18n-aria-label="language.switchLabel"
+        >
+          <button
+            type="button"
+            data-language="de"
+            aria-label="{{.Texts.language.de}}"
+            title="{{.Texts.language.de}}"
+            data-i18n-aria-label="language.de"
+            data-i18n-title="language.de"
+            aria-pressed="false"
+          >
+            DE
+          </button>
+          <button
+            type="button"
+            data-language="en"
+            aria-label="{{.Texts.language.en}}"
+            title="{{.Texts.language.en}}"
+            data-i18n-aria-label="language.en"
+            data-i18n-title="language.en"
+            aria-pressed="false"
+          >
+            EN
+          </button>
+        </div>
+        <button
+          class="icon-button theme-toggle"
+          id="theme-cycle"
+          type="button"
+          aria-label="{{.Texts.theme.toggleLabel}}"
+          title="{{.Texts.theme.toggleLabel}}"
+          data-i18n-aria-label="theme.toggleLabel"
+          data-i18n-title="theme.toggleLabel"
+        >
+          ◐
+        </button>
+      </header>
+      <main id="page" data-view="{{.View}}">
+        {{if eq .View "stats"}} {{template "stats.html" .}} {{else if eq .View "settings"}}
+        {{template "settings.html" .}} {{else}} {{template "game.html" .}} {{end}}
+      </main>
+      <template id="view-template-game">{{template "game.html" .}}</template>
+      <template id="view-template-stats">{{template "stats.html" .}}</template>
+      <template id="view-template-settings">{{template "settings.html" .}}</template>
+      <footer data-i18n="footer">{{.Texts.footer}}</footer>
+    </div>
+    <dialog id="sync-conflict-dialog" class="result-dialog" aria-labelledby="sync-conflict-title">
+      <div class="dialog-content">
+        <span class="result-icon" aria-hidden="true">↔</span>
+        <h2 id="sync-conflict-title" data-i18n="account.conflictTitle">
+          {{.Texts.account.conflictTitle}}
+        </h2>
+        <p id="sync-conflict-message" data-i18n="account.conflictDescription">
+          {{.Texts.account.conflictDescription}}
+        </p>
+        <div class="dialog-actions">
+          <button id="sync-use-local" class="control-button" type="button">
+            <span data-i18n="account.useThisDevice">{{.Texts.account.useThisDevice}}</span>
+          </button>
+          <button id="sync-use-remote" class="control-button primary" type="button">
+            <span data-i18n="account.useServer">{{.Texts.account.useServer}}</span>
+          </button>
+        </div>
+        <button id="sync-conflict-cancel" class="text-button" type="button">
+          <span data-i18n="account.decideLater">{{.Texts.account.decideLater}}</span>
+        </button>
+      </div>
+    </dialog>
+    <dialog id="account-import-dialog" class="result-dialog" aria-labelledby="account-import-title">
+      <div class="dialog-content">
+        <span class="result-icon" aria-hidden="true">⇧</span>
+        <h2 id="account-import-title" data-i18n="account.importTitle">
+          {{.Texts.account.importTitle}}
+        </h2>
+        <p data-i18n="account.importConfirm">{{.Texts.account.importConfirm}}</p>
+        <div class="dialog-actions">
+          <button id="account-import-accept" class="control-button primary" type="button">
+            <span data-i18n="account.importAccept">{{.Texts.account.importAccept}}</span>
+          </button>
+          <button id="account-import-defer" class="control-button" type="button">
+            <span data-i18n="account.importDefer">{{.Texts.account.importDefer}}</span>
+          </button>
+        </div>
+      </div>
+    </dialog>
+    <dialog
+      id="app-error-dialog"
+      class="result-dialog"
+      aria-labelledby="app-error-title"
+      aria-describedby="app-error-message"
+    >
+      <div class="dialog-content">
+        <span class="result-icon" aria-hidden="true">!</span>
+        <h2 id="app-error-title" data-i18n="errors.title">{{.Texts.errors.title}}</h2>
+        <p id="app-error-message" data-i18n="errors.generic">{{.Texts.errors.generic}}</p>
+        <button id="app-error-retry" class="control-button primary" type="button">
+          <span data-i18n="errors.retry">{{.Texts.errors.retry}}</span>
+        </button>
+        <button id="app-error-alternative" class="control-button" type="button" hidden>
+          <span data-i18n="offline.changeDifficulty">{{.Texts.offline.changeDifficulty}}</span>
+        </button>
+        <button id="app-error-close" class="text-button" type="button">
+          <span data-i18n="errors.close">{{.Texts.errors.close}}</span>
+        </button>
+      </div>
+    </dialog>
+    <script src="/static/vendor/htmx.min.js" defer></script>
+    <script type="module" src="/static/js/app.js"></script>
+  </body>
+</html>

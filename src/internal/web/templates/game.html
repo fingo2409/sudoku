@@ -1,0 +1,96 @@
+<section
+  class="game-view"
+  aria-label="{{.Texts.game.boardLabel}}"
+  data-i18n-aria-label="game.boardLabel"
+>
+  <div class="game-meta">
+    <div class="meta-item">
+      <span class="meta-label" data-i18n="game.difficulty">{{.Texts.game.difficulty}}</span>
+      <select
+        id="difficulty"
+        aria-label="{{.Texts.game.difficulty}}"
+        data-i18n-aria-label="game.difficulty"
+      >
+        <option value="easy" data-i18n="game.easy">{{.Texts.game.easy}}</option>
+        <option value="medium" data-i18n="game.medium">{{.Texts.game.medium}}</option>
+        <option value="hard" data-i18n="game.hard">{{.Texts.game.hard}}</option>
+        <option value="expert" data-i18n="game.expert">{{.Texts.game.expert}}</option>
+      </select>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label" data-i18n="game.time">{{.Texts.game.time}}</span>
+      <strong id="timer">00:00</strong>
+    </div>
+    <div class="meta-item">
+      <span class="meta-label" data-i18n="game.mistakes">{{.Texts.game.mistakes}}</span>
+      <strong
+        id="mistakes"
+        class="mistake-count"
+        aria-label="{{.Texts.game.mistakesAria}}"
+        data-i18n-aria-label="game.mistakesAria"
+        >{{.Texts.game.mistakesCount}}</strong
+      >
+    </div>
+  </div>
+  <div class="board-wrap">
+    <div
+      id="board"
+      class="board"
+      role="grid"
+      aria-label="{{.Texts.game.boardLabel}}"
+      data-i18n-aria-label="game.boardLabel"
+    ></div>
+  </div>
+  <div class="game-controls">
+    <div
+      class="number-pad"
+      aria-label="{{.Texts.game.numbersLabel}}"
+      data-i18n-aria-label="game.numbersLabel"
+    ></div>
+    <div class="action-row">
+      <button id="notes-toggle" class="control-button" type="button" aria-pressed="false">
+        <span aria-hidden="true">✎</span>
+        <span data-i18n="game.notes">{{.Texts.game.notes}}</span>
+      </button>
+      <button id="erase" class="control-button" type="button">
+        <span aria-hidden="true">⌫</span>
+        <span data-i18n="game.erase">{{.Texts.game.erase}}</span>
+      </button>
+      <button id="new-game" class="control-button primary" type="button">
+        <span aria-hidden="true">＋</span>
+        <span data-i18n="game.newGame">{{.Texts.game.newGame}}</span>
+      </button>
+    </div>
+  </div>
+  <p class="keyboard-hint" data-i18n="game.keyboardHint">{{.Texts.game.keyboardHint}}</p>
+</section>
+<dialog id="result-dialog" class="result-dialog">
+  <div class="dialog-content">
+    <span id="result-icon" class="result-icon" aria-hidden="true">✓</span>
+    <p class="eyebrow" id="result-kicker"></p>
+    <h2 id="result-title"></h2>
+    <p id="result-message"></p>
+    <button id="dialog-new-game" class="control-button primary" type="button">
+      <span data-i18n="game.resultNewGame">{{.Texts.game.resultNewGame}}</span>
+    </button>
+    <button id="dialog-close" class="text-button" type="button">
+      <span data-i18n="game.resultClose">{{.Texts.game.resultClose}}</span>
+    </button>
+  </div>
+</dialog>
+<dialog id="new-game-dialog" class="result-dialog">
+  <form method="dialog" class="dialog-content">
+    <span class="result-icon" aria-hidden="true">↻</span>
+    <p class="eyebrow" data-i18n="game.confirmEyebrow">{{.Texts.game.confirmEyebrow}}</p>
+    <h2 data-i18n="game.confirmTitle">{{.Texts.game.confirmTitle}}</h2>
+    <p data-i18n="game.confirmDescription">{{.Texts.game.confirmDescription}}</p>
+    <div class="dialog-actions">
+      <button value="cancel" class="control-button" type="submit">
+        <span data-i18n="game.confirmCancel">{{.Texts.game.confirmCancel}}</span>
+      </button>
+      <button value="confirm" id="confirm-new-game" class="control-button primary" type="submit">
+        <span data-i18n="game.confirmAccept">{{.Texts.game.confirmAccept}}</span>
+      </button>
+    </div>
+  </form>
+</dialog>
