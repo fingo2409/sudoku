@@ -716,12 +716,17 @@ test('explicit remote conflict choice preserves the local copy as a backup', asy
     gameVersions: { [local.id]: { version: 1, digest: gameDigest(original) } },
     conflict: { local, remote },
   };
+  const server = serverMock();
+  server.games.set(remote.id, remote);
   const sync = createAccountSync({
-    api: serverMock(),
+    api: server,
+    setTimeoutFn: () => 1,
     getStore: () => store,
     setStore: (next) => (store = next),
   });
 
+  store.syncState.conflict.deferred = true;
+  await sync.accountStarted({ username: 'sync-user' });
   assert.equal(await sync.resolvePendingConflict('remote'), true);
   assert.deepEqual(store.game.notes[3], [8]);
   assert.deepEqual(store.syncState.backups[0].notes[1], [7]);
@@ -775,10 +780,311 @@ test('offline sync failure retains local changes and retry backoff is bounded', 
     next.callback();
     await new Promise((resolve) => setImmediate(resolve));
   }
-  assert.equal(requests, 9);
+  assert.equal(requests, 7);
   assert.equal(scheduled.length, 0);
   assert.equal(store.game.mistakes, 1);
   fail = false;
   assert.equal(await sync.syncNow({ manual: true }), true);
   assert.equal(server.games.get(base.id).mistakes, 1);
+});
+
+test('a committed write with a lost response does not conflict with the next local edit', async () => {
+  const original = makeGame();
+  let store = makeStore(original);
+  const server = serverMock();
+  let conflicts = 0;
+  const sync = createAccountSync({
+    api: server,
+    getStore: () => store,
+    setStore: (next) => (store = next),
+    onConflict: async () => {
+      conflicts++;
+      return 'later';
+    },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn: () => {},
+  });
+  assert.equal(await sync.accountStarted({ username: 'sync-user' }), true);
+  const put = server.putGame;
+  server.putGame = async (...args) => {
+    await put(...args);
+    throw new AccountRequestError(0, 'lost response');
+  };
+  store.game = { ...store.game, mistakes: 1 };
+  assert.equal(await sync.syncNow(), false);
+  server.putGame = put;
+  store.game = { ...store.game, mistakes: 2 };
+  assert.equal(await sync.syncNow({ manual: true }), true);
+  assert.equal(conflicts, 0);
+  assert.equal(server.games.get(original.id).mistakes, 2);
+});
+
+test('timer-only divergence across revisions does not conflict or roll back time', async () => {
+  const original = makeGame();
+  let store = makeStore(original);
+  const server = serverMock();
+  const sync = createAccountSync({
+    api: server,
+    getStore: () => store,
+    setStore: (next) => (store = next),
+  });
+  assert.equal(await sync.accountStarted({ username: 'sync-user' }), true);
+  const remote = server.games.get(original.id);
+  server.games.set(original.id, { ...remote, version: remote.version + 1, elapsedMs: 5000 });
+  store.game = { ...store.game, elapsedMs: 6000 };
+  assert.equal(await sync.syncNow(), true);
+  assert.equal(store.game.elapsedMs, 6000);
+  assert.equal(server.games.get(original.id).elapsedMs, 6000);
+});
+
+test('first import accepts a differently serialized board while the timer keeps running', async () => {
+  const { difficulty, ...original } = makeGame();
+  let store = makeStore({ ...original, difficulty });
+  const server = serverMock();
+  const importLocal = server.importLocal;
+  server.importLocal = async (body) => {
+    store.game = { ...store.game, elapsedMs: 5000 };
+    return importLocal(body);
+  };
+  let conflicts = 0;
+  const sync = createAccountSync({
+    api: server,
+    getStore: () => store,
+    setStore: (next) => (store = next),
+    onConflict: async () => (conflicts++, 'later'),
+  });
+
+  assert.equal(await sync.accountStarted({ username: 'sync-user' }), true);
+  assert.equal(conflicts, 0);
+  assert.equal(store.game.elapsedMs, 5000);
+  assert.equal(store.syncState.gameVersions[original.id].version, 2);
+});
+
+test('one tab confirms 100 consecutive edits without a conflict or revision gap', async () => {
+  const original = makeGame();
+  let store = makeStore(original);
+  const server = serverMock();
+  let conflicts = 0;
+  const sync = createAccountSync({
+    api: server,
+    getStore: () => store,
+    setStore: (next) => (store = next),
+    onConflict: async () => (conflicts++, 'later'),
+  });
+  assert.equal(await sync.accountStarted({ username: 'sync-user' }), true);
+  for (let i = 1; i <= 100; i++) {
+    const notes = store.game.notes.map((item) => [...item]);
+    notes[0] = i % 2 ? [2, 4] : [];
+    store = { ...store, game: { ...store.game, notes, elapsedMs: 4000 + i } };
+    assert.equal(await sync.syncNow(), true);
+    assert.equal(server.games.get(original.id).version, i + 1);
+    assert.deepEqual(server.games.get(original.id).notes, notes);
+    assert.equal(store.syncState.gameVersions[original.id].version, i + 1);
+  }
+  assert.equal(conflicts, 0);
+});
+
+for (const choice of ['local', 'remote']) {
+  test(`two devices hand off progress and resolve a deferred conflict with the ${choice} version`, async () => {
+    const original = makeGame();
+    const server = serverMock();
+    let desktop = makeStore(original);
+    let phone = makeStore(null);
+    const user = { username: 'sync-user', accountKey: 'account-one' };
+    let conflicts = 0;
+    const syncDesktop = createAccountSync({
+      api: server,
+      getStore: () => desktop,
+      setStore: (next) => (desktop = next),
+      onLeaseConflict: async () => true,
+      onConflict: async () => (conflicts++, 'later'),
+      setTimeoutFn: () => 1,
+      clearTimeoutFn: () => {},
+    });
+    const syncPhone = createAccountSync({
+      api: server,
+      getStore: () => phone,
+      setStore: (next) => (phone = next),
+      onLeaseConflict: async () => true,
+    });
+    assert.equal(await syncDesktop.accountStarted(user), true);
+    assert.equal(await syncPhone.accountStarted(user), true);
+
+    function notes(game, value) {
+      return { ...game, notes: game.notes.map((item, index) => (index === 0 ? [value] : item)) };
+    }
+
+    phone = { ...phone, game: notes(phone.game, 2) };
+    assert.equal(await syncPhone.syncNow(), true);
+    assert.equal(await syncDesktop.syncNow(), true);
+    assert.deepEqual(desktop.game.notes[0], [2]);
+
+    desktop = { ...desktop, game: notes(desktop.game, 4) };
+    phone = { ...phone, game: notes(phone.game, 5) };
+    assert.equal(await syncPhone.syncNow(), true);
+    assert.equal(await syncDesktop.syncNow(), false);
+    assert.equal(conflicts, 1);
+    assert.equal(desktop.syncState.conflict.deferred, true);
+    assert.equal(await syncDesktop.syncNow(), false);
+    assert.equal(conflicts, 1);
+
+    // Advance the local branch after postponing and restore the persisted metadata on reload.
+    desktop = JSON.parse(JSON.stringify({ ...desktop, game: notes(desktop.game, 7) }));
+    assert.equal(await syncDesktop.resolvePendingConflict(choice), true);
+    assert.equal(desktop.syncState.conflict, null);
+    assert.deepEqual(desktop.game.notes[0], [choice === 'local' ? 7 : 5]);
+    assert.deepEqual(desktop.syncState.backups.at(-1).notes[0], [choice === 'local' ? 5 : 7]);
+    assert.equal(
+      desktop.syncState.gameVersions[original.id].version,
+      server.games.get(original.id).version,
+    );
+    assert.equal(await syncDesktop.syncNow(), true);
+    assert.equal(conflicts, 1);
+    assert.equal(await syncPhone.syncNow(), true);
+    assert.deepEqual(phone.game.notes, desktop.game.notes);
+  });
+}
+
+test('a legacy false import conflict is repaired without losing a later local edit', async () => {
+  const local = makeGame();
+  const remote = { ...local, version: 1, elapsedMs: 2000 };
+  let store = makeStore({ ...local, mistakes: 1 });
+  store.syncState.imported = true;
+  store.syncState.conflict = { local, remote };
+  const server = serverMock();
+  server.games.set(local.id, remote);
+  let prompts = 0;
+  const sync = createAccountSync({
+    api: server,
+    getStore: () => store,
+    setStore: (next) => (store = next),
+    onConflict: async () => (prompts++, 'later'),
+  });
+
+  assert.equal(await sync.accountStarted({ username: 'sync-user' }), true);
+  assert.equal(prompts, 0);
+  assert.equal(store.syncState.conflict, null);
+  assert.equal(server.games.get(local.id).mistakes, 1);
+  assert.equal(store.syncState.gameVersions[local.id].version, 2);
+});
+
+test('retrying after a reload preserves a local edit that reverted the unconfirmed board', async () => {
+  const original = makeGame();
+  let store = makeStore(original);
+  const server = serverMock();
+  const scheduled = [];
+  const makeSync = () =>
+    createAccountSync({
+      api: server,
+      getStore: () => store,
+      setStore: (next) => (store = next),
+      onConflict: async () => assert.fail('an uncommitted request caused a conflict'),
+      setTimeoutFn: (callback) => (scheduled.push(callback), scheduled.length),
+      clearTimeoutFn: () => scheduled.pop(),
+    });
+
+  const first = makeSync();
+  assert.equal(await first.accountStarted({ username: 'sync-user' }), true);
+  const put = server.putGame;
+  server.putGame = async () => {
+    throw new AccountRequestError(0, 'disconnected');
+  };
+  store.game = {
+    ...store.game,
+    notes: store.game.notes.map((item, index) => (index ? item : [2])),
+  };
+  assert.equal(await first.syncNow(), false);
+  assert.equal(server.games.get(original.id).version, 1);
+  first.logoutLocal();
+
+  const sent = [];
+  server.putGame = async (id, body) => {
+    sent.push([body.expectedVersion, body.game.notes[0]]);
+    return put(id, body);
+  };
+  store.game = { ...store.game, notes: original.notes };
+  store = JSON.parse(JSON.stringify(store));
+  const resumed = makeSync();
+  assert.equal(await resumed.accountStarted({ username: 'sync-user' }), true);
+  assert.deepEqual(store.game.notes[0], []);
+  assert.deepEqual(sent, [[1, [2]]]);
+  assert.equal(scheduled.length, 1);
+  assert.equal(await resumed.syncNow({ manual: true }), true);
+  assert.deepEqual(sent, [
+    [1, [2]],
+    [2, []],
+  ]);
+  assert.equal(store.syncState.gameVersions[original.id].version, 3);
+});
+
+test('an unreadable successful response is an ambiguous network failure', async () => {
+  const api = createAccountAPI(async () => ({
+    ok: true,
+    async json() {
+      throw new SyntaxError('unexpected end of response');
+    },
+  }));
+  await assert.rejects(api.snapshot(), {
+    status: 0,
+    endpoint: '/api/sync',
+  });
+});
+
+test('a stale CSRF token is refreshed once after a request rejected before mutation', async () => {
+  let tokens = 0;
+  let writes = 0;
+  const api = createAccountAPI(async (url, { headers }) => {
+    if (url === '/api/auth/csrf') return response(200, { csrfToken: String(++tokens).repeat(43) });
+    writes++;
+    if (headers['X-CSRF-Token'] === '1'.repeat(43)) return response(403, { code: 'csrf_failed' });
+    assert.equal(headers['X-CSRF-Token'], '2'.repeat(43));
+    return response(200, { leaseToken: 'test-lease' });
+  });
+  assert.equal((await api.acquireLease({})).leaseToken, 'test-lease');
+  assert.equal(tokens, 2);
+  assert.equal(writes, 2);
+});
+
+test('a delayed write after the import cannot undo an edit that restores the initial board', async () => {
+  const original = makeGame();
+  let store = makeStore(original);
+  const server = serverMock();
+  const importLocal = server.importLocal;
+  server.importLocal = async (body) => {
+    const result = await importLocal(body);
+    store.game = {
+      ...store.game,
+      notes: store.game.notes.map((item, index) => (index ? item : [2])),
+    };
+    return result;
+  };
+  const put = server.putGame;
+  let release;
+  let markStarted;
+  const started = new Promise((resolve) => (markStarted = resolve));
+  server.putGame = async (...args) => {
+    await new Promise((resolve) => {
+      release = resolve;
+      markStarted();
+    });
+    return put(...args);
+  };
+  const sync = createAccountSync({
+    api: server,
+    getStore: () => store,
+    setStore: (next) => (store = next),
+    setTimeoutFn: () => 1,
+    clearTimeoutFn: () => {},
+  });
+  const first = sync.accountStarted({ username: 'sync-user' });
+  await started;
+  store.game = { ...store.game, notes: original.notes };
+  release();
+  assert.equal(await first, true);
+  assert.deepEqual(store.game.notes[0], []);
+  assert.deepEqual(server.games.get(original.id).notes[0], [2]);
+  server.putGame = put;
+  assert.equal(await sync.syncNow({ manual: true }), true);
+  assert.deepEqual(server.games.get(original.id).notes[0], []);
+  assert.equal(store.syncState.gameVersions[original.id].version, 3);
 });

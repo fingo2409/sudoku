@@ -1,9 +1,16 @@
-import { loadStore, saveStore, finishStore, formatTime, DIFFICULTIES } from './storage.js';
+import {
+  STORAGE_KEY,
+  loadStore,
+  saveStore,
+  finishStore,
+  formatTime,
+  DIFFICULTIES,
+} from './storage.js';
 import { enterNumber, eraseCell, cellHighlights, numberButtonStates } from './game.js';
 import { generateId } from './id.js';
 import { bindPageLifecycle, createGameTimer } from './timer.js';
 import { bindLocalNavigation, viewForPath } from './navigation.js';
-import { createAccountAPI } from './accounts.js';
+import { createAccountAPI, gameProgressDigest } from './accounts.js';
 import { createAccountSync } from './account-sync.js';
 import {
   acquirePuzzleForNewGame,
@@ -34,6 +41,7 @@ import {
   SUPPORTED_LANGUAGES,
 } from './i18n.js';
 
+let storedValue = readStoredValue();
 let store = loadStore();
 let selected = -1;
 let notesMode = false;
@@ -67,15 +75,12 @@ const blankNotes = () => Array.from({ length: 81 }, () => []);
 const accountAPI = createAccountAPI();
 const accountSync = createAccountSync({
   api: accountAPI,
-  getStore: () => store,
-  setStore: (next) => {
-    const gameChanged = store.game !== next.game;
-    store = next;
-    if (gameChanged) {
-      timer.reset(store.game?.elapsedMs || 0);
-      if (document.visibilityState !== 'hidden' && store.game?.status === 'active') timer.resume();
-    }
-    return persist();
+  getStore: refreshStore,
+  setStore(next) {
+    if (!saveStore(next)) return false;
+    storedValue = readStoredValue();
+    adoptStore(next);
+    return true;
   },
   onStatus(status, user, detail) {
     accountStatus = status;
@@ -279,10 +284,59 @@ function showAccountError(error) {
   message.textContent = translate(key);
 }
 
-function persist() {
-  if (store.game?.status === 'active') store.game.elapsedMs = timer.elapsed();
-  return saveStore(store);
+function readStoredValue() {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
+
+function adoptStore(next) {
+  const previous = store.game;
+  const game = next.game;
+  const switched = previous?.id !== game?.id || previous?.status !== game?.status;
+  const changed = switched || gameProgressDigest(previous) !== gameProgressDigest(game);
+  store = next;
+  if (switched || (game?.status === 'active' && game.elapsedMs > timer.elapsed())) {
+    timer.reset(game?.elapsedMs || 0);
+    if (document.visibilityState !== 'hidden' && game?.status === 'active') timer.resume();
+  }
+  if (previous?.id !== game?.id) selected = -1;
+  if (changed && currentView === 'game') {
+    if (!previous && game) startClock();
+    renderBoard();
+    renderMeta();
+  }
+}
+
+function refreshStore() {
+  const value = readStoredValue();
+  if (value !== storedValue) {
+    storedValue = value;
+    adoptStore(loadStore({ getItem: () => value }));
+  }
+  return store;
+}
+
+function persist() {
+  const next =
+    store.game?.status === 'active'
+      ? {
+          ...store,
+          game: { ...store.game, elapsedMs: Math.max(store.game.elapsedMs, timer.elapsed()) },
+        }
+      : store;
+  if (!saveStore(next)) return false;
+  storedValue = readStoredValue();
+  store = next;
+  return true;
+}
+
+window.addEventListener('storage', (event) => {
+  if (event.key === STORAGE_KEY) refreshStore();
+});
+
 function applyTheme(theme = store.theme) {
   store.theme = theme;
   document.documentElement.dataset.theme = theme;
@@ -343,6 +397,7 @@ async function installGame(record, difficulty, reservationId = null, gameId = ge
     startedAt: Date.now(),
     elapsedMs: 0,
   };
+  refreshStore();
   const nextStore = { ...store, game };
   if (!saveStore(nextStore)) {
     if (reservationId) {
@@ -351,6 +406,7 @@ async function installGame(record, difficulty, reservationId = null, gameId = ge
     if (pendingKey) removePendingStart(pendingKey);
     throw new Error('local save unavailable');
   }
+  storedValue = readStoredValue();
   store = nextStore;
   if (accountSync.user) accountSync.authorizeLocalGame(gameId);
   timer.reset();
@@ -472,6 +528,7 @@ function choose(index) {
   renderBoard();
 }
 function input(value) {
+  refreshStore();
   if (!store.game || selected < 0 || store.game.status !== 'active') return;
   const duration = elapsed();
   const outcome = enterNumber(store.game, selected, value, notesMode, store.autoCleanNotes);
@@ -501,6 +558,7 @@ function animateCompletedUnits(units) {
   });
 }
 function erase() {
+  refreshStore();
   if (!store.game || selected < 0) return;
   store.game = eraseCell(store.game, selected);
   persist();
@@ -680,7 +738,8 @@ function startClock() {
   clearInterval(tickHandle);
   renderMeta();
   tickHandle = setInterval(() => {
-    persist();
+    refreshStore();
+    if (timer.running) persist();
     renderMeta();
   }, 1000);
 }
@@ -864,6 +923,7 @@ bindPageLifecycle(
   document,
   window,
   () => {
+    refreshStore();
     persist();
     renderMeta();
     accountSync.schedule();
@@ -905,6 +965,7 @@ function updateNav() {
 }
 
 function activateView(view, { initial = false } = {}) {
+  refreshStore();
   const page = $('#page');
   if (!page) return;
   persist();
@@ -934,6 +995,7 @@ function activateView(view, { initial = false } = {}) {
 }
 
 document.addEventListener('click', (event) => {
+  refreshStore();
   if (event.target.closest('#app-error-retry')) {
     $('#app-error-dialog')?.close();
     void retryAction();
@@ -1064,6 +1126,12 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('cancel', (event) => {
+  if (event.target.id === 'sync-conflict-dialog') {
+    event.preventDefault();
+    event.target.close();
+    syncConflictResolver?.('later');
+    syncConflictResolver = null;
+  }
   if (event.target.id === 'account-import-dialog') {
     event.preventDefault();
     finishImportChoice(false);
@@ -1098,6 +1166,7 @@ document.addEventListener('submit', (event) => {
 });
 
 document.addEventListener('change', (event) => {
+  refreshStore();
   if (event.target.id === 'auto-clean-notes') {
     store.autoCleanNotes = event.target.checked;
     persist();
@@ -1133,7 +1202,8 @@ document.addEventListener('keydown', (event) => {
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
-    currentView !== 'game'
+    currentView !== 'game' ||
+    $('dialog[open]')
   )
     return;
   if (event.key >= '1' && event.key <= '9') {
@@ -1204,6 +1274,7 @@ if (navigator.serviceWorker)
     }
     if (reloadingForWorkerUpdate) return;
     reloadingForWorkerUpdate = true;
+    refreshStore();
     if (persist()) window.location.reload();
     else reloadingForWorkerUpdate = false;
   });

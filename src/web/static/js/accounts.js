@@ -26,7 +26,8 @@ export function createAccountAPI(fetcher = globalThis.fetch) {
     try {
       body = await response.json();
     } catch {
-      // Keep the request failure generic if the server did not return JSON.
+      // A successful HTTP header can arrive even if the body is lost in transit.
+      if (response.ok) throw new AccountRequestError(0, 'incomplete response', {}, endpoint);
     }
     if (!response.ok)
       throw new AccountRequestError(
@@ -47,18 +48,33 @@ export function createAccountAPI(fetcher = globalThis.fetch) {
     return csrfToken;
   }
 
+  function sharedCSRFToken() {
+    const cookies = globalThis.document?.cookie || '';
+    return cookies.match(/(?:^|;\s*)sudoku_csrf=([A-Za-z0-9_-]{32,})(?:;|$)/)?.[1];
+  }
+
   async function request(path, { method = 'GET', body, csrf: requiresCSRF = false } = {}) {
     const headers = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (requiresCSRF) headers['X-CSRF-Token'] = csrfToken || (await csrf());
-    const response = await send(path, {
+    if (requiresCSRF) headers['X-CSRF-Token'] = sharedCSRFToken() || csrfToken || (await csrf());
+    const options = {
       method,
       credentials: 'same-origin',
       cache: 'no-store',
       headers,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    return readResponse(response, path);
+    };
+    try {
+      return await readResponse(await send(path, options), path);
+    } catch (error) {
+      // The server rejects CSRF failures before mutating data. Another tab may
+      // have rotated the shared cookie between reading it and sending the request.
+      if (!requiresCSRF || error.status !== 403 || error.body?.code !== 'csrf_failed') throw error;
+      const shared = sharedCSRFToken();
+      headers['X-CSRF-Token'] =
+        shared && shared !== headers['X-CSRF-Token'] ? shared : await csrf();
+      return readResponse(await send(path, options), path);
+    }
   }
 
   return {
@@ -87,20 +103,26 @@ export function gamesFromLocalStore(store) {
   return [...games.values()];
 }
 
-export function syncGamePayload(game) {
-  const elapsedMs = normalizeElapsedMs(game.elapsedMs);
-  if (!Number.isSafeInteger(game.startedAt) || game.startedAt <= 0)
-    throw new RangeError('game start time must be a positive integer');
+function gameProgress(game) {
   return {
     id: game.id,
     difficulty: game.difficulty,
     puzzle: game.puzzle,
     solution: game.solution,
     values: game.values,
-    notes: game.notes,
+    notes: game.notes.map((notes) => [...notes].sort((a, b) => a - b)),
     mistakes: game.mistakes,
     status: game.status,
     startedAt: game.startedAt,
+  };
+}
+
+export function syncGamePayload(game) {
+  const elapsedMs = normalizeElapsedMs(game.elapsedMs);
+  if (!Number.isSafeInteger(game.startedAt) || game.startedAt <= 0)
+    throw new RangeError('game start time must be a positive integer');
+  return {
+    ...gameProgress(game),
     elapsedMs,
     ...(Number.isFinite(game.updatedAt) ? { updatedAt: Math.floor(game.updatedAt) } : {}),
   };
@@ -123,4 +145,9 @@ export function gameDigest(game) {
   if (!game) return '';
   const { version, updatedAt, ...localGame } = game;
   return JSON.stringify(localGame);
+}
+
+// Use the wire schema and field order when comparing independently serialized games.
+export function gameProgressDigest(game) {
+  return game ? JSON.stringify(gameProgress(game)) : '';
 }

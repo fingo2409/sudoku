@@ -25,7 +25,7 @@ To customize the bind address, host port, or database path, copy `.env.example` 
 
 Open <http://localhost:8080>. Set `SUDOKU_PORT` to change the host port. Use HTTPS for accounts and PWA features when accessing Sudoku from another device. Compose keeps the SQLite database in a named volume.
 
-Release images are available for Linux AMD64 and ARM64. Compose pins `ghcr.io/fingo2409/sudoku:0.3.1` by default. To follow the current stable release, set the image in `compose.yaml` to `ghcr.io/fingo2409/sudoku:latest` and run `docker compose pull` followed by `docker compose up -d` when updating. See the [local build instructions](src/README.md#docker-build) to build from source.
+Release images are available for Linux AMD64 and ARM64. Compose pins `ghcr.io/fingo2409/sudoku:0.3.2` by default. To follow the current stable release, set the image in `compose.yaml` to `ghcr.io/fingo2409/sudoku:latest` and run `docker compose pull` followed by `docker compose up -d` when updating. See the [local build instructions](src/README.md#docker-build) to build from source.
 
 ## Resource requirements
 

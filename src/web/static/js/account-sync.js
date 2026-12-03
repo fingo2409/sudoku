@@ -1,5 +1,12 @@
 import { generateId } from './id.js';
-import { gameDigest, gamesFromLocalStore, syncGamePayload, syncStatsPayload } from './accounts.js';
+import {
+  AccountRequestError,
+  gameDigest,
+  gameProgressDigest,
+  gamesFromLocalStore,
+  syncGamePayload,
+  syncStatsPayload,
+} from './accounts.js';
 
 const RETRY_MIN = 5000;
 const RETRY_MAX = 5 * 60 * 1000;
@@ -116,12 +123,34 @@ function errorKind(error) {
   return 'other';
 }
 
-function withGameVersion(game, version) {
-  return { ...game, version };
+function confirmedGame(game) {
+  return { version: game.version, digest: gameDigest(syncGamePayload(game)) };
+}
+
+function confirmedPayload(entry) {
+  try {
+    return entry?.digest ? JSON.parse(entry.digest) : null;
+  } catch {
+    return null;
+  }
+}
+
+function sameProgress(left, right) {
+  return gameProgressDigest(left) === gameProgressDigest(right);
+}
+
+function keepActiveTime(game, other) {
+  if (game?.status !== 'active' || other?.status !== 'active' || game.id !== other.id) return game;
+  return game.elapsedMs >= other.elapsedMs ? game : { ...game, elapsedMs: other.elapsedMs };
 }
 
 function ensureSyncIdentity(store) {
-  const accountImports = { ...(store.syncState?.accountImports || {}) };
+  const accountImports = Object.fromEntries(
+    Object.entries(store.syncState?.accountImports || {}).map(([key, record]) => [
+      key,
+      { ...record },
+    ]),
+  );
   const gameAccounts = { ...(store.syncState?.gameAccounts || {}) };
   const statsAccounts = { ...(store.syncState?.statsAccounts || {}) };
   const existingAccount = store.syncState?.account;
@@ -182,9 +211,11 @@ export function createAccountSync({
   let retryCount = 0;
   let running = false;
   let runAgain = false;
+  let queuedOptions;
   let syncBaseline = null;
   let leaseBlocked = false;
-  let takeoverGameID = '';
+  let authenticating;
+  let deferredChoice;
 
   function save(next) {
     // Keep game data edited after this sync started when committing its response.
@@ -192,23 +223,52 @@ export function createAccountSync({
       const current = getStore();
       const currentGameChanged =
         (current.game?.id || '') !== syncBaseline.gameID ||
-        (current.game ? gameDigest(current.game) : '') !== syncBaseline.gameDigest;
+        gameProgressDigest(current.game) !== syncBaseline.gameDigest;
       const currentStatsChanged = statsDigest(localStats(current)) !== syncBaseline.statsDigest;
       const changedCompleted = (current.completedGames || []).filter(
         (game) => syncBaseline.completedDigests.get(game.id) !== gameDigest(game),
       );
       if (currentGameChanged || currentStatsChanged || changedCompleted.length) {
         next = { ...next };
-        if (currentGameChanged) next.game = current.game;
+        if (currentGameChanged) {
+          const version = next.syncState.gameVersions[current.game?.id]?.version;
+          next.game = version ? { ...current.game, version } : current.game;
+          if (current.game?.id && current.syncState.gameAccounts?.[current.game.id]) {
+            next.syncState.gameAccounts[current.game.id] = {
+              ...next.syncState.gameAccounts[current.game.id],
+              ...current.syncState.gameAccounts[current.game.id],
+            };
+          }
+          runAgain = true;
+        }
         if (currentStatsChanged) next.stats = current.stats;
         if (changedCompleted.length) {
           const completed = new Map((next.completedGames || []).map((game) => [game.id, game]));
           for (const game of changedCompleted) completed.set(game.id, game);
           next.completedGames = [...completed.values()].slice(-5000);
+          runAgain = true;
         }
       }
     }
-    if (setStore(next) === false) {
+    const game = keepActiveTime(next.game, getStore().game);
+    if (game !== next.game) next = { ...next, game };
+    const committed = {
+      ...next,
+      syncState: {
+        ...next.syncState,
+        gameVersions: { ...next.syncState.gameVersions },
+        gameAccounts: { ...next.syncState.gameAccounts },
+        leases: { ...next.syncState.leases },
+        statsAccounts: { ...next.syncState.statsAccounts },
+        accountImports: Object.fromEntries(
+          Object.entries(next.syncState.accountImports).map(([key, record]) => [
+            key,
+            { ...record },
+          ]),
+        ),
+      },
+    };
+    if (setStore(committed) === false) {
       const error = new Error('local synchronization state could not be saved');
       error.code = 'local_storage';
       throw error;
@@ -220,10 +280,11 @@ export function createAccountSync({
     const store = getStore();
     const meta = store.syncState?.gameVersions || {};
     const accountKey = user?.accountKey || user?.username;
-    return gamesFromLocalStore(store).some(
-      (game) =>
-        isGameAuthorized(store, game.id, accountKey) && gameDigest(game) !== meta[game.id]?.digest,
-    );
+    return gamesFromLocalStore(store).some((game) => {
+      if (!isGameAuthorized(store, game.id, accountKey)) return false;
+      const confirmed = confirmedPayload(meta[game.id]);
+      return !sameProgress(game, confirmed) || game.elapsedMs > confirmed?.elapsedMs;
+    });
   }
 
   function schedule(delay = 500, force = false, isRetry = false) {
@@ -232,11 +293,20 @@ export function createAccountSync({
     if (!isRetry) retryCount = 0;
     timer = setTimeoutFn(() => {
       timer = null;
-      void syncNow().catch(() => {});
+      const options = queuedOptions;
+      queuedOptions = undefined;
+      void syncNow(options).catch(() => {});
     }, delay);
   }
 
-  async function authenticate() {
+  function authenticate() {
+    authenticating ??= authenticateSession().finally(() => {
+      authenticating = null;
+    });
+    return authenticating;
+  }
+
+  async function authenticateSession() {
     try {
       const current = await api.me();
       user = current.authenticated ? current : null;
@@ -273,7 +343,7 @@ export function createAccountSync({
     return syncNow({ initial: true });
   }
 
-  async function importCurrentLocal(store, accountKey, record) {
+  async function importCurrentLocal(store, accountKey, record, remote) {
     const localGames = importableGames(store, accountKey);
     let games;
     let stats;
@@ -285,6 +355,18 @@ export function createAccountSync({
       error.endpoint = '/api/sync/import';
       throw error;
     }
+    const existing = new Set(remote.games.map((game) => game.id));
+    games = games.map((game) => {
+      if (existing.has(game.id)) return game;
+      const version = store.syncState.gameVersions[game.id];
+      if (version?.pending?.version === 1) return JSON.parse(version.pending.digest);
+      if (!version)
+        store.syncState.gameVersions[game.id] = {
+          pending: { version: 1, digest: gameDigest(game) },
+        };
+      return game;
+    });
+    save(store);
     const batchCount = Math.max(1, Math.ceil(games.length / IMPORT_BATCH_SIZE));
     for (let index = 0; index < batchCount; index++) {
       await api.importLocal({
@@ -314,15 +396,13 @@ export function createAccountSync({
       const lease = await api.acquireLease({
         gameId: game.id,
         deviceId: store.syncState.deviceId,
-        takeover: force || takeoverGameID === game.id,
+        takeover: force,
       });
       store.syncState.leases[game.id] = lease.leaseToken;
-      takeoverGameID = '';
-      save(store);
       return lease.leaseToken;
     } catch (error) {
       if (error.status !== 409) throw error;
-      const takeover = await onLeaseConflict(game, error.body.leaseExpiresAt);
+      const takeover = !force && (await onLeaseConflict(game, error.body?.leaseExpiresAt));
       if (!takeover) {
         leaseBlocked = true;
         onStatus('lease-held', user, error.body);
@@ -332,28 +412,97 @@ export function createAccountSync({
     }
   }
 
-  async function upload(game, store, expectedVersion, forceTakeover = false) {
+  async function upload(game, store, expectedVersion) {
+    const versions = store.syncState.gameVersions;
+    const pending = versions[game.id]?.pending;
+    const intended = syncGamePayload(game);
+    // Replay the same payload if the previous request may still commit. A newer
+    // local edit is sent after the previous revision is settled.
+    const payload =
+      pending?.version === expectedVersion + 1 ? JSON.parse(pending.digest) : intended;
+    const replaying = gameDigest(payload) !== gameDigest(intended);
     let leaseToken = '';
-    if (game.status === 'active') {
-      leaseToken = await takeLease(game, store, forceTakeover);
+    if (payload.status === 'active') {
+      leaseToken = await takeLease(payload, store);
       if (!leaseToken) return null;
     }
-    const result = await api.putGame(game.id, {
-      expectedVersion,
-      deviceId: store.syncState.deviceId,
-      leaseToken,
-      game: syncGamePayload(game),
-    });
-    store.syncState.gameVersions[game.id] = {
-      version: result.version,
-      digest: gameDigest(result),
+    versions[game.id] = {
+      ...versions[game.id],
+      pending: { version: expectedVersion + 1, digest: gameDigest(payload) },
     };
-    return result;
+    save(store);
+    let result;
+    try {
+      result = await api.putGame(game.id, {
+        expectedVersion,
+        deviceId: store.syncState.deviceId,
+        leaseToken,
+        game: payload,
+      });
+    } catch (error) {
+      if (!pending && Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+        delete versions[game.id].pending;
+        save(store);
+      }
+      throw error;
+    }
+    if (result?.id !== game.id || result.version !== expectedVersion + 1)
+      throw new AccountRequestError(0, 'unexpected game revision', {}, '/api/sync/games');
+    versions[game.id] = confirmedGame(result);
+    save(store);
+    if (!replaying) return result;
+    runAgain = true;
+    return { ...game, version: result.version };
+  }
+
+  async function chooseConflict(local, remote, kind) {
+    const saved = deferredChoice?.conflict;
+    if (
+      saved?.local.id === local.id &&
+      saved.remote.id === remote.id &&
+      saved.remote.version === remote.version
+    ) {
+      const choice = deferredChoice.choice;
+      deferredChoice = null;
+      return choice;
+    }
+    return onConflict(local, remote, { kind });
+  }
+
+  function deferConflict(store, local, remote) {
+    store.syncState.conflict = { local, remote, deferred: true };
+    onStatus('conflict', user);
+  }
+
+  function captureCurrentGame(game) {
+    syncBaseline.gameID = game?.id || '';
+    syncBaseline.gameDigest = gameProgressDigest(game);
+  }
+
+  function latestLocalGame(store, local) {
+    const current = getStore();
+    if (current.game?.id === local.id && store.game?.id === local.id) {
+      store.game = current.game;
+      captureCurrentGame(current.game);
+      return current.game;
+    }
+    return gamesFromLocalStore(current).find(({ id }) => id === local.id) || local;
+  }
+
+  function acceptRemote(store, local) {
+    const current = getStore();
+    const latest = gamesFromLocalStore(current).find(({ id }) => id === local.id) || local;
+    addBackup(store, latest);
+    if (latest.id === current.game?.id && latest.id === syncBaseline.gameID) {
+      syncBaseline.gameDigest = gameProgressDigest(current.game);
+    }
+    syncBaseline.completedDigests.set(latest.id, gameDigest(latest));
   }
 
   async function pullGame(remote, store) {
     const current = store.game;
     if (remote.status !== 'active') {
+      store.syncState.gameVersions[remote.id] = confirmedGame(remote);
       const completed = new Map((store.completedGames || []).map((game) => [game.id, game]));
       completed.set(remote.id, remote);
       store.completedGames = [...completed.values()].slice(-5000);
@@ -371,105 +520,91 @@ export function createAccountSync({
         ...(store.syncState.gameAccounts[remote.id] || {}),
         [user.accountKey || user.username]: true,
       };
-      await takeLease(remote, store);
+      store.syncState.gameVersions[remote.id] = confirmedGame(remote);
+      if (!store.syncState.imported) await takeLease(remote, store);
       return;
     }
-    const choice = await onConflict(current, remote, { kind: 'different-games' });
+    const choice = await chooseConflict(current, remote, 'different-games');
     if (choice === 'remote') {
-      const leaseToken = await takeLease(remote, store);
-      if (!leaseToken) return;
-      addBackup(store, current);
-      store.game = remote;
-    } else if (choice === 'local') {
-      const lease = await api.acquireLease({
-        gameId: remote.id,
-        deviceId: store.syncState.deviceId,
-        takeover: true,
-      });
-      store.syncState.leases[remote.id] = lease.leaseToken;
-      addBackup(store, remote);
-      const uploaded = await upload(current, store, 0, true);
-      if (uploaded) store.game = withGameVersion(current, uploaded.version);
-      else {
-        store.syncState.conflict = { local: current, remote };
-        onStatus('conflict', user);
+      if (!(await takeLease(remote, store))) {
+        deferConflict(store, current, remote);
         return;
       }
+      acceptRemote(store, current);
+      store.game = remote;
+    } else if (choice === 'local') {
+      addBackup(store, remote);
+      store.syncState.gameAccounts[current.id] = {
+        ...(store.syncState.gameAccounts[current.id] || {}),
+        [user.accountKey || user.username]: true,
+      };
     } else {
-      store.syncState.conflict = { local: current, remote };
-      onStatus('conflict', user);
+      deferConflict(store, current, remote);
       return;
     }
-    store.syncState.gameVersions[remote.id] = {
-      version: remote.version,
-      digest: gameDigest(remote),
-    };
+    store.syncState.gameVersions[remote.id] = confirmedGame(remote);
+    return choice === 'local' ? current.id : undefined;
   }
 
-  async function reconcileGame(local, remote, store) {
-    if (remote?.status === 'active') {
-      const leaseToken = await takeLease(remote, store);
-      if (!leaseToken) return null;
+  async function reconcileGame(local, remote, store, retry = true) {
+    const versions = store.syncState.gameVersions;
+    let previous = versions[local.id];
+    const pending = previous?.pending;
+    if (
+      remote &&
+      pending?.version === remote.version &&
+      pending.digest === gameDigest(syncGamePayload(remote))
+    ) {
+      previous = versions[local.id] = confirmedGame(remote);
     }
-    const previous = store.syncState.gameVersions[local.id];
-    const localDigest = gameDigest(local);
-    const remoteDigest = remote ? gameDigest(remote) : '';
-    if (remote && localDigest === remoteDigest) {
-      store.syncState.gameVersions[local.id] = { version: remote.version, digest: localDigest };
-      return remote;
-    }
-    if (!remote) {
-      const saved = await upload(local, store, 0);
-      if (saved) return saved;
-      return null;
-    }
-    const localChanged = previous ? localDigest !== previous.digest : true;
-    const remoteChanged = previous ? remote.version !== previous.version : true;
-    if (!localChanged && remoteChanged) {
-      store.syncState.gameVersions[local.id] = { version: remote.version, digest: remoteDigest };
-      return remote;
-    }
-    if (localChanged && remoteChanged) {
-      const choice = await onConflict(local, remote, { kind: 'same-game' });
-      if (choice === 'remote') {
-        store.syncState.gameVersions[local.id] = { version: remote.version, digest: remoteDigest };
-        return remote;
-      }
-      if (choice !== 'local') {
-        store.syncState.conflict = { local, remote };
-        onStatus('conflict', user);
-        return null;
+
+    const confirmed = confirmedPayload(previous);
+    const expected = remote?.version || 0;
+    let game = remote ? keepActiveTime(local, remote) : local;
+    // Settle an outstanding write even when the latest local edit restored the
+    // old board. A delayed commit must never undo that edit.
+    if (remote && previous?.pending?.version !== expected + 1) {
+      if (sameProgress(local, remote)) {
+        versions[local.id] = confirmedGame(remote);
+        if (game.elapsedMs <= remote.elapsedMs || game.status !== 'active') {
+          if (remote.status === 'active' && !(await takeLease(remote, store))) return null;
+          return remote;
+        }
+      } else if (sameProgress(local, confirmed)) {
+        if (remote.status === 'active' && !(await takeLease(remote, store))) return null;
+        versions[local.id] = confirmedGame(remote);
+        return keepActiveTime(remote, local);
+      } else if (expected !== previous?.version && !sameProgress(remote, confirmed)) {
+        const choice = await chooseConflict(local, remote, 'same-game');
+        if (choice === 'remote') {
+          if (remote.status === 'active' && !(await takeLease(remote, store))) {
+            deferConflict(store, local, remote);
+            return null;
+          }
+          acceptRemote(store, local);
+          versions[local.id] = confirmedGame(remote);
+          return remote;
+        }
+        if (choice !== 'local') {
+          deferConflict(store, local, remote);
+          return null;
+        }
+        addBackup(store, remote);
+        game = latestLocalGame(store, local);
       }
     }
     try {
-      return await upload(local, store, remote.version, localChanged && remoteChanged);
+      return await upload(game, store, expected);
     } catch (error) {
-      if (error.status === 409 && error.body.current) {
-        const choice = await onConflict(local, error.body.current, { kind: 'race' });
-        if (choice === 'remote') {
-          store.syncState.gameVersions[local.id] = {
-            version: error.body.current.version,
-            digest: gameDigest(error.body.current),
-          };
-          return error.body.current;
-        }
-        if (choice === 'local') {
-          try {
-            return await upload(local, store, error.body.current.version, true);
-          } catch (retryError) {
-            if (retryError.status === 409 && retryError.body.current) {
-              store.syncState.conflict = { local, remote: retryError.body.current };
-              onStatus('conflict', user);
-              return null;
-            }
-            throw retryError;
-          }
-        }
-        store.syncState.conflict = { local, remote: error.body.current };
-        onStatus('conflict', user);
-        return null;
+      if (retry && error.status === 409 && error.body?.code === 'lease_required')
+        return reconcileGame(local, remote, store, false);
+      if (error.status !== 409 || !error.body?.current) throw error;
+      if (retry) {
+        const latest = latestLocalGame(store, local);
+        return reconcileGame(latest, error.body.current, store, false);
       }
-      throw error;
+      deferConflict(store, local, error.body.current);
+      return null;
     }
   }
 
@@ -478,6 +613,7 @@ export function createAccountSync({
     if (running) {
       // The current request may have used a snapshot from before a local edit.
       runAgain = true;
+      if (options.manual) queuedOptions = { ...queuedOptions, ...options };
       return false;
     }
     const { manual = false } = options;
@@ -498,6 +634,8 @@ export function createAccountSync({
         );
         if (result === null) {
           onStatus('another-tab', user);
+          if (manual) queuedOptions = { ...options, ...queuedOptions };
+          schedule(1000, true, true);
           return false;
         }
         return result;
@@ -509,18 +647,19 @@ export function createAccountSync({
     } finally {
       running = false;
       syncBaseline = null;
+      deferredChoice = null;
       const shouldRunAgain = runAgain;
       runAgain = false;
       if (shouldRunAgain && user) schedule(0, true);
     }
   }
 
-  async function performSync({ importLocal = false } = {}) {
+  async function performSync({ importLocal = false, manual = false, conflictChoice } = {}) {
     if (!user) return false;
     const initialStore = getStore();
     syncBaseline = {
       gameID: initialStore.game?.id || '',
-      gameDigest: initialStore.game ? gameDigest(initialStore.game) : '',
+      gameDigest: gameProgressDigest(initialStore.game),
       statsDigest: statsDigest(localStats(initialStore)),
       completedDigests: new Map(
         (initialStore.completedGames || []).map((game) => [game.id, gameDigest(game)]),
@@ -528,7 +667,7 @@ export function createAccountSync({
     };
     onStatus('syncing', user);
     try {
-      let store = ensureSyncIdentity(getStore());
+      let store = ensureSyncIdentity(initialStore);
       const accountKey = user.accountKey || user.username;
       if (store.syncState.account && store.syncState.account !== accountKey) {
         store.syncState.gameVersions = {};
@@ -555,11 +694,24 @@ export function createAccountSync({
         store.syncState.imported = false;
         store.syncState.deferredImport = false;
       }
-      save(store);
       if (store.syncState.conflict) {
-        onStatus('conflict', user);
-        return false;
+        if (!manual && store.syncState.conflict.deferred) {
+          onStatus('conflict', user);
+          return false;
+        }
+        const { conflict, gameVersions } = store.syncState;
+        if (conflictChoice) deferredChoice = { conflict, choice: conflictChoice };
+        // Older builds could defer an import conflict between identical boards.
+        if (
+          !conflict.deferred &&
+          sameProgress(conflict.local, conflict.remote) &&
+          !(gameVersions[conflict.remote.id]?.version >= conflict.remote.version)
+        ) {
+          gameVersions[conflict.remote.id] = confirmedGame(conflict.remote);
+        }
+        store.syncState.conflict = null;
       }
+      save(store);
       if (importRecord.status === 'failed') {
         onStatus('error', user, {
           kind: importRecord.error?.kind || 'import-data',
@@ -596,14 +748,16 @@ export function createAccountSync({
         store.syncState.deferredImport = importRecord.status === 'deferred';
         save(store);
       }
+      let remote = remoteBeforeImport;
       if (importRecord.status === 'accepted') {
-        await importCurrentLocal(store, accountKey, importRecord);
+        await importCurrentLocal(store, accountKey, importRecord, remoteBeforeImport);
         store = ensureSyncIdentity(getStore());
+        captureCurrentGame(store.game);
         importRecord = store.syncState.accountImports[accountKey];
+        remote = await api.snapshot();
       }
-      let remote = store.syncState.imported ? await api.snapshot() : remoteBeforeImport;
-      let remoteGames = new Map(remote.games.map((game) => [game.id, game]));
       let localGames = gamesFromLocalStore(store);
+      let chosenLocalGame;
 
       for (const game of remote.games) {
         store.syncState.gameAccounts[game.id] = {
@@ -611,19 +765,26 @@ export function createAccountSync({
           [accountKey]: true,
         };
         const local = localGames.find((item) => item.id === game.id);
-        if (!local && store.syncState.backups.some((backup) => backup.id === game.id)) continue;
-        if (!local) await pullGame(game, store);
+        if (
+          !local &&
+          store.syncState.backups.some(
+            (backup) => backup.id === game.id && sameProgress(backup, game),
+          )
+        )
+          continue;
+        if (!local) chosenLocalGame = (await pullGame(game, store)) || chosenLocalGame;
         if (store.syncState.conflict) {
           save(store);
           return false;
         }
       }
-      remote = await api.snapshot();
-      remoteGames = new Map(remote.games.map((game) => [game.id, game]));
+      const remoteGames = new Map(remote.games.map((game) => [game.id, game]));
       localGames = gamesFromLocalStore(store);
-      if (store.syncState.imported) {
-        for (const game of localGames.filter((item) =>
-          isGameAuthorized(store, item.id, accountKey),
+      if (store.syncState.imported || chosenLocalGame) {
+        for (const game of localGames.filter(
+          (item) =>
+            item.id === chosenLocalGame ||
+            (store.syncState.imported && isGameAuthorized(store, item.id, accountKey)),
         )) {
           const currentRemote = remoteGames.get(game.id);
           const reconciled = await reconcileGame(game, currentRemote, store);
@@ -695,34 +856,9 @@ export function createAccountSync({
     }
   }
 
-  async function resolvePendingConflict(choice) {
-    const store = ensureSyncIdentity(getStore());
-    const conflict = store.syncState.conflict;
-    if (!conflict) return false;
-    if (choice === 'remote') {
-      addBackup(store, conflict.local);
-      if (conflict.local.id === store.game?.id) store.game = conflict.remote;
-      else {
-        const games = new Map((store.completedGames || []).map((game) => [game.id, game]));
-        games.set(conflict.remote.id, conflict.remote);
-        store.completedGames = [...games.values()].slice(-5000);
-      }
-      store.syncState.gameVersions[conflict.remote.id] = {
-        version: conflict.remote.version,
-        digest: gameDigest(conflict.remote),
-      };
-    } else if (choice === 'local') {
-      const result = await upload(conflict.local, store, conflict.remote.version, true);
-      if (!result) return false;
-      store.syncState.gameVersions[result.id] = {
-        version: result.version,
-        digest: gameDigest(result),
-      };
-    } else return false;
-    store.syncState.conflict = null;
-    save(store);
-    schedule(0);
-    return true;
+  function resolvePendingConflict(choice) {
+    if (!getStore().syncState?.conflict || !['local', 'remote'].includes(choice)) return false;
+    return syncNow({ manual: true, conflictChoice: choice });
   }
 
   function importLocalNow() {
@@ -744,6 +880,7 @@ export function createAccountSync({
     user = null;
     if (timer !== null) clearTimeoutFn(timer);
     timer = null;
+    queuedOptions = undefined;
     retryCount = 0;
     onStatus('guest', null);
   }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- Prevent false game-save conflicts after import, timer updates, and interrupted sync responses.
+- Preserve gameplay edits during synchronization and improve multi-tab sync and conflict resolution.
+
 ## 0.3.1
 
 - Default to English when the browser provides no supported language, including offline use.

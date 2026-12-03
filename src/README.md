@@ -93,6 +93,12 @@ go -C src build -buildvcs=false ./...
 
 The formatting script checks Go files with `gofmt` and HTML, CSS, JavaScript, JSON, and the public README with Prettier. Go tests cover generation, request limits, authentication, migrations, and synchronization. Node tests cover gameplay, storage, timer and navigation events, accounts, offline inventory, and worker fallbacks using simulated browser APIs. The race detector needs a supported host with CGO and a C compiler. Production images use a pure Go build.
 
+The optional [browser sync suite](scripts/test-sync-browser.cjs) uses Playwright with Chromium and WebKit. Run it against a loopback server backed by a disposable SQLite database because it creates test accounts. Set `BASE` to the server URL. Use HTTPS for WebKit session cookies. Set `PLAYWRIGHT_MODULE` to an installed Playwright module if it is outside this project. The browser suite has no production dependency.
+
+```sh
+BASE=https://localhost:39186 node src/scripts/test-sync-browser.cjs
+```
+
 ## Docker build
 
 Run these commands from the repository root. Keep `compose.yaml` first so Compose resolves the build context and project directory from the root. The [build overlay](../deploy/compose.build.yaml) selects `sudoku:local` and can be combined with the limits overlay by adding `-f deploy/compose.limits.yaml` before `up`.
