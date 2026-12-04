@@ -175,5 +175,49 @@
     "generic": "Ein Fehler ist aufgetreten. Bitte versuche es erneut.",
     "htmx": "Der Inhalt konnte nicht geladen werden. Bitte versuche es erneut."
   },
-  "footer": "Sudoku · lokal gespeichert · ohne Tracking"
+  "footer": "Sudoku · lokal gespeichert · ohne Tracking",
+  "legal": {
+    "links": "Rechtliche Informationen",
+    "german": "Deutsch",
+    "english": "English",
+    "imprint": {
+      "title": "Impressum",
+      "intro": "Diese Sudoku-Instanz wird betrieben von:"
+    },
+    "privacy": {
+      "title": "Datenschutzerklärung",
+      "intro": "Für diese Sudoku-Instanz verantwortlich und bei Datenschutzfragen erreichbar ist:",
+      "accounts": {
+        "heading": "Benutzerkonten und Anmeldung",
+        "text": "Du kannst als Gast spielen. Wenn du ein Konto anlegst, speichert der Server deinen Benutzernamen, einen mit einem Zufallswert (Salt) versehenen Passwort-Hash, eine interne Konto-ID und Zeitangaben zum Konto in SQLite. Bei der Anmeldung prüft der Server dein Passwort. Er speichert einen Hash des Sitzungstokens und Zeitangaben zur Sitzung, um die Sitzung wiederzuerkennen und ablaufen zu lassen."
+      },
+      "cookies": {
+        "heading": "Cookies",
+        "text": "Der Cookie sudoku_session hält dich angemeldet. Er wird über sichere Verbindungen übertragen und ist für JavaScript der Anwendung unzugänglich. Der Cookie sudoku_csrf enthält ein Token, das Konto- und Synchronisierungsaktionen gegen gefälschte Anfragen von anderen Websites schützt. Die Kontoschnittstelle kann diesen Sicherheitscookie bereits vor der Anmeldung setzen."
+      },
+      "sync": {
+        "heading": "Spielstände, Statistiken und Synchronisierung",
+        "text": "Spielstände und Statistiken aus dem Gastmodus bleiben in deinem Browser, sofern du sie nach der Anmeldung nicht ausdrücklich importierst. Wenn du online mit einem Konto spielst, speichert der Server synchronisierte Spielstände und Statistiken zu deinem Konto. So kannst du auf einem anderen Gerät weiterspielen. Dazu gehören Spielfortschritt, Notizen, Ergebnisse und Spielzeiten. Gerätekennungen, vorübergehende Bearbeitungsreservierungen und Importvermerke helfen, Spielstände abzugleichen und doppelte Importe zu vermeiden."
+      },
+      "browser": {
+        "heading": "Browserspeicher und Offline-Spiel",
+        "text": "Local Storage speichert Spielstände, Statistiken, Einstellungen und Synchronisierungsdaten auf deinem Gerät. IndexedDB hält den Rätselvorrat für das Offline-Spiel bereit und merkt sich bereits verwendete Rätsel. Ein Service Worker legt die Anwendungsoberfläche und ihre Dateien im Browsercache ab, damit du offline spielen kannst. Wenn du die Websitedaten löschst, werden diese lokalen Daten entfernt und du kannst dadurch abgemeldet werden."
+      },
+      "server": {
+        "heading": "Serveranfragen und Protokolle",
+        "text": "Der Server verarbeitet Verbindungs- und Anfragedaten, um die Anwendung auszuliefern, Rätsel zu erstellen und Anfragen zur Kontonutzung und Synchronisierung zu bearbeiten. Er verwendet die IP-Adresse der direkten Verbindung im Arbeitsspeicher, um die Häufigkeit von Rätselanforderungen und bestimmten Kontoanfragen zu begrenzen. Die Anwendung schreibt Betriebsmeldungen und Fehler ins Prozessprotokoll. Sie führt kein Zugriffsprotokoll für jede Anfrage. Ob das Hosting oder ein Reverse Proxy Zugriffe protokolliert, hängt von der jeweiligen Installation ab."
+      },
+      "deletion": {
+        "heading": "Kontolöschung und lokale Daten",
+        "text": "Du kannst dein Konto in den Einstellungen löschen. Dabei werden das Konto, die Sitzungen, synchronisierte Spiele, Bearbeitungsreservierungen und Importvermerke aus der aktiven Datenbank gelöscht. Spielstände und Statistiken können auf deinen Geräten verbleiben. Du kannst sie entfernen, indem du die Websitedaten in jedem Browser löschst. Wende dich für Datenschutzfragen, auch zu Sicherungskopien und Protokollen, an die oben genannte Kontaktadresse."
+      }
+    },
+    "contact": {
+      "name": "{name}",
+      "street": "{street}",
+      "locality": "{postalCode} {city}",
+      "country": "{country}",
+      "email": "{email}"
+    }
+  }
 }

@@ -158,6 +158,11 @@ async function changeLanguage(requestedLanguage, manual = false) {
   const description = $('meta[name="description"]');
   if (description) description.content = translate('app.description');
   applyTranslations(document, translate);
+  for (const link of document.querySelectorAll('[data-legal-link]')) {
+    const url = new URL(link.href);
+    url.searchParams.set('lang', language);
+    link.href = url.href;
+  }
   updateLanguageSwitch();
 
   if (currentView === 'game') {

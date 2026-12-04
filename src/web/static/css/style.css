@@ -479,6 +479,23 @@ footer {
   text-align: center;
   font-size: 0.75rem;
 }
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.legal-links a {
+  color: inherit;
+}
+.legal-content {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.legal-content address {
+  font-style: normal;
+}
 .content-view {
   max-width: 760px;
   min-height: 60vh;
@@ -800,8 +817,13 @@ tbody tr:last-child td {
   .keyboard-hint {
     display: none;
   }
-  footer {
+  footer:not(.has-legal-links),
+  .footer-caption {
     display: none;
+  }
+  footer.has-legal-links {
+    flex-shrink: 0;
+    padding: 4px 0 10px;
   }
   .content-view {
     margin: 38px auto 0;

@@ -26,6 +26,8 @@ import (
 var files embed.FS
 
 type Server struct {
+	legal        legalConfig
+	robots       robotsConfig
 	templates    *template.Template
 	static       http.Handler
 	buildID      string
@@ -44,6 +46,7 @@ type pageData struct {
 	Language string
 	Texts    map[string]any
 	View     string
+	Legal    legalConfig
 }
 
 type rateWindow struct {
@@ -102,6 +105,8 @@ func NewWithDatabase(databasePath string) (*Server, error) {
 		return nil, err
 	}
 	return &Server{
+		legal:        loadLegalConfig(),
+		robots:       loadRobotsConfig(),
 		templates:    t,
 		static:       http.FileServer(http.FS(staticFS)),
 		buildID:      buildID,
@@ -128,6 +133,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /", s.home)
 	mux.HandleFunc("GET /stats", s.home)
 	mux.HandleFunc("GET /settings", s.home)
+	mux.HandleFunc("GET /imprint", s.legalPage)
+	mux.HandleFunc("GET /privacy", s.legalPage)
 	mux.HandleFunc("GET /api/sudoku", s.newSudoku)
 	mux.HandleFunc("GET /api/sudoku/batch", s.newSudokuBatch)
 	mux.HandleFunc("GET /manifest.webmanifest", s.manifest)
@@ -246,12 +253,14 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 		s.renderPage(w, language, name)
 		return
 	}
+	setRobotsHeader(w, s.robots.global)
 	if err := s.templates.ExecuteTemplate(w, name+".html", pageData{Language: language, Texts: s.localeTree[language]}); err != nil {
 		http.Error(w, "template error", http.StatusInternalServerError)
 	}
 }
 
 func (s *Server) renderPage(w http.ResponseWriter, language, view string) {
+	setRobotsHeader(w, s.robots.global)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Language", language)
@@ -259,6 +268,7 @@ func (s *Server) renderPage(w http.ResponseWriter, language, view string) {
 		Language: language,
 		Texts:    s.localeTree[language],
 		View:     view,
+		Legal:    s.legal,
 	}); err != nil {
 		http.Error(w, "template error", http.StatusInternalServerError)
 	}

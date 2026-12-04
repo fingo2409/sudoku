@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="{{.Language}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/css/style.css" />
+    <title>{{.Title}} · {{.Texts.app.title}}</title>
+    <script type="module" src="/static/js/legal.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">▦</span>
+          <span>{{.Texts.app.title}}</span>
+        </a>
+        <nav class="legal-links" aria-label="{{.Texts.language.switchLabel}}">
+          <a href="?lang=de" hreflang="de" lang="de">{{.Texts.legal.german}}</a>
+          <a href="?lang=en" hreflang="en" lang="en">{{.Texts.legal.english}}</a>
+        </nav>
+      </header>
+      <main class="content-view legal-content">
+        <h1>{{.Title}}</h1>
+        <p>{{.Intro}}</p>
+        {{if .Contact}}
+        <address>
+          {{range .Contact}}
+          <div>{{.}}</div>
+          {{end}}
+        </address>
+        {{end}} {{range .Sections}}
+        <h2>{{.Heading}}</h2>
+        <p>{{.Text}}</p>
+        {{end}}
+      </main>
+      {{template "footer.html" .}}
+    </div>
+  </body>
+</html>

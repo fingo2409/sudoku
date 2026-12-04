@@ -1,8 +1,11 @@
 services:
   sudoku:
-    image: ghcr.io/fingo2409/sudoku:0.3.2
+    image: ghcr.io/fingo2409/sudoku:latest
     ports:
       - '${SUDOKU_BIND_ADDR:-127.0.0.1}:${SUDOKU_PORT:-8080}:8080'
+    env_file:
+      - path: .env
+        required: false
     environment:
       SUDOKU_DB_PATH: '${SUDOKU_DB_PATH:-/data/sudoku.sqlite3}'
     volumes:

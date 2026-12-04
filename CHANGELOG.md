@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Add independently configurable imprint and privacy pages in German and English.
+- Add optional search engine directives for public pages and a separate legal-page indexing setting.
+
 ## 0.3.2
 
 - Prevent false game-save conflicts after import, timer updates, and interrupted sync responses.

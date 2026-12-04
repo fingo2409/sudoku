@@ -46,7 +46,8 @@ test('mobile game layout constrains a square board to the remaining grid area', 
   assert.match(css, /\.board\s*\{[^}]*aspect-ratio: 1 \/ 1/s);
   assert.match(css, /\.number-pad\s*\{[^}]*grid-template-columns: repeat\(9, minmax\(0, 1fr\)\)/s);
   assert.match(css, /\.action-row\s*\{[^}]*minmax\(0, 1fr\)/s);
-  assert.match(mobile, /footer\s*\{\s*display: none;/);
+  assert.match(mobile, /footer:not\(\.has-legal-links\),\s*\.footer-caption\s*\{\s*display: none;/);
+  assert.match(mobile, /footer\.has-legal-links\s*\{\s*flex-shrink: 0;/);
   assert.match(css, /env\(safe-area-inset-top\)/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
   assert.doesNotMatch(css, /100vw/);

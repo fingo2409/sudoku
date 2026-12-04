@@ -175,5 +175,49 @@
     "generic": "Something went wrong. Please try again.",
     "htmx": "Could not load this content. Please try again."
   },
-  "footer": "Sudoku · stored locally · no tracking"
+  "footer": "Sudoku · stored locally · no tracking",
+  "legal": {
+    "links": "Legal information",
+    "german": "Deutsch",
+    "english": "English",
+    "imprint": {
+      "title": "Imprint",
+      "intro": "This Sudoku instance is operated by:"
+    },
+    "privacy": {
+      "title": "Privacy policy",
+      "intro": "The operator responsible for this Sudoku instance and the contact for privacy inquiries is:",
+      "accounts": {
+        "heading": "User accounts and sign-in",
+        "text": "You can play as a guest. If you create an account, the server stores your username, a salted password hash, an internal account ID and account timestamps in SQLite. Signing in verifies your password. The server stores a hash of the session token and session timestamps so it can recognise and expire your session."
+      },
+      "cookies": {
+        "heading": "Cookies",
+        "text": "The sudoku_session cookie keeps you signed in. It is sent over secure connections and is inaccessible to application JavaScript. The sudoku_csrf cookie carries a token used to protect account and sync actions against cross-site request forgery. The account API can issue this security cookie before you sign in."
+      },
+      "sync": {
+        "heading": "Game saves, statistics and synchronisation",
+        "text": "Guest game saves and statistics stay in your browser unless you choose to import them after signing in. When you play online with an account, the server stores synchronised game state and statistics with your account so you can continue on another device. This includes puzzle progress, notes, results and playing times. Device identifiers, temporary editing reservations and import records help coordinate saves and avoid duplicate imports."
+      },
+      "browser": {
+        "heading": "Browser storage and offline play",
+        "text": "Local Storage keeps game saves, statistics, preferences and sync information on your device. IndexedDB stores the offline puzzle supply and records which puzzles have been used. A service worker caches the app interface and its files to support offline play. Clearing site data removes these local copies and can sign you out."
+      },
+      "server": {
+        "heading": "Server requests and logs",
+        "text": "The server processes connection and request information to deliver the application, generate puzzles and handle account and sync requests. It uses the direct connection's IP address in memory to limit the rate of puzzle generation and certain account requests. The application writes operational messages and errors to its process logs. It does not write a routine access log for every request. Hosting or reverse proxy logging depends on the deployment."
+      },
+      "deletion": {
+        "heading": "Account deletion and local data",
+        "text": "You can delete your account in Settings. This removes the account, sessions, synchronised games, editing reservations and import records from the active database. Game saves and statistics may remain on your devices. You can remove them by clearing site data in each browser. Contact the operator for privacy inquiries, including questions about backups and logs."
+      }
+    },
+    "contact": {
+      "name": "{name}",
+      "street": "{street}",
+      "locality": "{postalCode} {city}",
+      "country": "{country}",
+      "email": "{email}"
+    }
+  }
 }

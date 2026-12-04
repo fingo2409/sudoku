@@ -89,7 +89,7 @@
       <template id="view-template-game">{{template "game.html" .}}</template>
       <template id="view-template-stats">{{template "stats.html" .}}</template>
       <template id="view-template-settings">{{template "settings.html" .}}</template>
-      <footer data-i18n="footer">{{.Texts.footer}}</footer>
+      {{template "footer.html" .}}
     </div>
     <dialog id="sync-conflict-dialog" class="result-dialog" aria-labelledby="sync-conflict-title">
       <div class="dialog-content">

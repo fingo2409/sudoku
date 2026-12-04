@@ -1,0 +1,16 @@
+<footer class="{{if or .Legal.ImprintEnabled .Legal.PrivacyEnabled}}has-legal-links{{end}}">
+  <span class="footer-caption" data-i18n="footer">{{.Texts.footer}}</span>
+  {{if or .Legal.ImprintEnabled .Legal.PrivacyEnabled}}
+  <nav class="legal-links" aria-label="{{.Texts.legal.links}}" data-i18n-aria-label="legal.links">
+    {{if .Legal.ImprintEnabled}}
+    <a href="/imprint?lang={{.Language}}" data-legal-link data-i18n="legal.imprint.title"
+      >{{.Texts.legal.imprint.title}}</a
+    >
+    {{end}} {{if .Legal.PrivacyEnabled}}
+    <a href="/privacy?lang={{.Language}}" data-legal-link data-i18n="legal.privacy.title"
+      >{{.Texts.legal.privacy.title}}</a
+    >
+    {{end}}
+  </nav>
+  {{end}}
+</footer>

@@ -263,3 +263,20 @@ test('offline manifests default to English and retain explicit German variants',
   assert.equal(await manifest('?lang=en-GB'), english);
   assert.equal(await manifest('?lang=de-CH'), german);
 });
+
+test('legal page navigation bypasses the worker even with a stale cached page', () => {
+  const worker = serviceWorker();
+  for (const path of ['/imprint', '/privacy?lang=de']) {
+    worker.cached.set(path, { body: 'old legal text' });
+    worker.listeners.get('fetch')({
+      request: {
+        url: `https://sudoku.example${path}`,
+        method: 'GET',
+        mode: 'navigate',
+      },
+      respondWith() {
+        assert.fail(`the service worker intercepted ${path}`);
+      },
+    });
+  }
+});

@@ -41,6 +41,55 @@ The example writes `src/sudoku`. Relative database paths resolve from the runnin
 | `SUDOKU_BIND_ADDR` | `127.0.0.1`                                                              | Compose host bind address. Use a reachable address only when the deployment calls for it. |
 | `SUDOKU_PORT`      | `8080`                                                                   | Compose host port.                                                                        |
 
+### Legal pages and search engine directives
+
+For a standalone process, export these variables in its environment. With Docker Compose, set them in the optional `.env` file next to `compose.yaml`. Recreate the Compose container with `docker compose up -d` or restart the standalone process with the updated environment. Use `true` and `false` for boolean flags.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `IMPRINT_ENABLED` | `false` | Publishes `/imprint` and shows its footer link. |
+| `PRIVACY_POLICY_ENABLED` | `false` | Publishes `/privacy` and shows its footer link. |
+| `LEGAL_NAME` | Empty | Operator's name or organization. |
+| `LEGAL_STREET` | Empty | Street address. |
+| `LEGAL_POSTAL_CODE` | Empty | Postal code. |
+| `LEGAL_CITY` | Empty | City or locality. |
+| `LEGAL_COUNTRY` | Empty | Country. |
+| `LEGAL_EMAIL` | Empty | Public contact email address. |
+| `SEO_NOINDEX` | `false` | Sends `noindex` to request exclusion from search results. |
+| `SEO_NOFOLLOW` | `false` | Sends `nofollow` to ask crawlers to avoid following links from the page. |
+| `SEO_NOARCHIVE` | `false` | Sends `noarchive` to request suppression of cached copies in supporting search engines. |
+| `SEO_NOSNIPPET` | `false` | Sends `nosnippet` to request suppression of search-result snippets. |
+| `SEO_LEGAL_NOINDEX` | `false` | Adds `noindex` on enabled legal pages only. |
+
+Either legal page can be enabled independently. Both are public when enabled and return HTTP 404 when disabled. Both use the same contact fields. If either page is enabled, startup warns about missing fields and continues. The warning lists variable names only. Legal pages are fetched online and served with `Cache-Control: no-store`.
+
+Example with both pages enabled and only the legal pages excluded from indexing. Replace these fictional values before serving the pages.
+
+```dotenv
+IMPRINT_ENABLED=true
+PRIVACY_POLICY_ENABLED=true
+LEGAL_NAME="Example Organization"
+LEGAL_STREET="Example Street 1"
+LEGAL_POSTAL_CODE=00000
+LEGAL_CITY="Example City"
+LEGAL_COUNTRY="Example Country"
+LEGAL_EMAIL=operator@example.invalid
+SEO_LEGAL_NOINDEX=true
+```
+
+Example for an instance whose public HTML pages should be excluded from indexing and should request that crawlers avoid following links.
+
+```dotenv
+SEO_NOINDEX=true
+SEO_NOFOLLOW=true
+```
+
+Global directives apply to public HTML responses, including the legal pages and HTML view endpoints. They are combined into a single `X-Robots-Tag` header, such as `noindex, nofollow`. With all flags off, the application omits the header. Search engines that support `noindex` can remove an already indexed page after crawling it again and reading the header. Support for `noarchive` varies and Google Search ignores it. These directives provide no access protection. [Google Search Central robots directives](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag)
+
+Edit the `legal` section in both [English](web/locales/en.json) and [German](web/locales/de.json) locales to customize the content, then rebuild and redeploy because the locale files are embedded. The shared contact lines under `legal.contact` accept `{name}`, `{street}`, `{postalCode}`, `{city}`, `{country}`, and `{email}`. Keep the section keys and edit their text. The application renders the text and contact values as escaped HTML text.
+
+Operators are responsible for the legal compliance of their instance. Before enabling the pages, review the imprint and privacy text for your jurisdiction and deployment. In particular, adapt the operator identification and any required registration details, the hosting and reverse proxy processing, external recipients or transfers, logging and backup retention, and any applicable legal bases, user rights and complaint contacts. The default privacy text describes the application's own behavior.
+
 ## Database and persistence
 
 SQLite stores accounts, session hashes, synced games, active game leases, and imports. The connection uses WAL, foreign keys, a busy timeout, and a single open connection. Startup applies transactional schema migrations in [store.go](internal/accounts/store.go), tracked by `PRAGMA user_version` and `schema_migrations`. Version 1 creates the account and sync schema. Version 2 adds session cookie expiry tracking. Back up the database before upgrades. An older binary can reject a newer schema.
@@ -124,7 +173,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs for documentation changes to
 
 ### Release process
 
-1. Set [SUDOKU_VERSION](../SUDOKU_VERSION) to the intended SemVer version without build metadata. Update the changelog and, for a stable release, the pinned image in [compose.yaml](../compose.yaml) and the version in the [public README](../README.md).
+1. Set [SUDOKU_VERSION](../SUDOKU_VERSION) to the intended SemVer version without build metadata. Update the changelog for the release.
 2. After CI passes on the release commit, create and push a tag matching `v` plus `SUDOKU_VERSION`. The publishing workflow validates the version against the tagged commit before running CI and building the image.
 3. Confirm the publishing run succeeded and the expected tags are available on GHCR. Publish stable versions in ascending order and wait for each publish to complete before pushing the next stable tag. A manual rerun on an older stable tag can move `latest` back to that version.
 
@@ -132,10 +181,10 @@ Images are published to `ghcr.io/fingo2409/sudoku`.
 
 | Build | Image tags |
 | --- | --- |
-| Stable release, for example `v0.3.2` | `0.3.2` and `latest` |
-| Prerelease, for example `v0.3.2-rc.1` | `0.3.2-rc.1` |
+| Stable release, for example `v0.4.0` | `0.4.0` and `latest` |
+| Prerelease, for example `v0.4.0-rc.1` | `0.4.0-rc.1` |
 
-Compose uses a fixed release tag by default. To follow stable releases, set the image in `compose.yaml` to `ghcr.io/fingo2409/sudoku:latest`. Run `docker compose pull` and then `docker compose up -d` to apply an update.
+Compose uses `ghcr.io/fingo2409/sudoku:latest` by default to follow stable releases. Run `docker compose pull` and then `docker compose up -d` to apply an update.
 
 ## Deployment
 
