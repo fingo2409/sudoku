@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Expand the German and English privacy notices with legal bases, retention, recipients and data protection rights.
+- Document which privacy disclosures operators must adapt for their self-hosted instance.
+
 ## 0.4.0
 
 - Add independently configurable imprint and privacy pages in German and English.
