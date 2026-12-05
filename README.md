@@ -4,6 +4,13 @@
 
 Sudoku is a lightweight, self-hosted progressive web app for classic 9×9 Sudoku. Play as a guest or create an account to continue a game on another device.
 
+## Screenshots
+
+|         | Light theme                                                                                           | Dark theme                                                                                          |
+| ------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Desktop | <img src="docs/screenshots/desktop-light.png" width="640" alt="Sudoku in the light theme on desktop"> | <img src="docs/screenshots/desktop-dark.png" width="640" alt="Sudoku in the dark theme on desktop"> |
+| Mobile  | <img src="docs/screenshots/mobile-light.png" width="195" alt="Sudoku in the light theme on mobile">   | <img src="docs/screenshots/mobile-dark.png" width="195" alt="Sudoku in the dark theme on mobile">   |
+
 ## Features
 
 - Four difficulty levels: Easy, Medium, Hard, and Expert.
