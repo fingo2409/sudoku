@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- Fix the mobile footer so imprint and privacy links no longer overlap statistics or account controls.
+
 ## 0.4.1
 
 - Expand the German and English privacy notices with legal bases, retention, recipients and data protection rights.

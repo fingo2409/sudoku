@@ -127,6 +127,14 @@ On first sign-in, players can explicitly import existing local games and statist
 
 An active game has a two-minute device lease. A player can transfer it to another device. Server updates compare the expected version atomically. When offline or concurrent edits conflict, the UI preserves the local state and lets the player choose which version to continue. The discarded choice is retained locally as a backup. Sync uses the browser's accumulated active time instead of calculating time from the server clock.
 
+## Footer layout
+
+The mobile `#page` rule previously set `flex: 1 1 0` and `min-height: 0` for every view. This let the main flex item become shorter than its contents. Statistics and settings could paint beyond the main item into the footer's space, even though the footer already followed it in the document flow.
+
+The main item now grows from its content height, and the footer keeps its own height. Short pages fill the shell's `100dvh` minimum height with a `100vh` fallback. Long pages expand the shell and scroll the footer with the document. The shell's safe-area padding keeps the links above the iOS home indicator. The compact game grid still sizes the board within the available space on narrow screens. When both legal flags are disabled, the footer takes up no space.
+
+The existing service-worker fingerprint covers the changed stylesheet, so an updated worker precaches the corrected layout for offline use.
+
 ## Offline architecture
 
 The service worker registers with scope `/` and precaches the app shell, styles, scripts, locale files, manifests, and icons. The app shell includes the views needed for client-side navigation. Navigation and static resources use network-first fetching with cache fallback. The server injects a fingerprint of embedded web files and templates into the worker's cache identifier. The updated worker activates after precaching and controlled tabs save the game before refreshing. Cache cleanup leaves IndexedDB intact. The worker bypasses API requests, including account and synchronization endpoints.

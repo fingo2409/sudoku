@@ -46,8 +46,6 @@ test('mobile game layout constrains a square board to the remaining grid area', 
   assert.match(css, /\.board\s*\{[^}]*aspect-ratio: 1 \/ 1/s);
   assert.match(css, /\.number-pad\s*\{[^}]*grid-template-columns: repeat\(9, minmax\(0, 1fr\)\)/s);
   assert.match(css, /\.action-row\s*\{[^}]*minmax\(0, 1fr\)/s);
-  assert.match(mobile, /footer:not\(\.has-legal-links\),\s*\.footer-caption\s*\{\s*display: none;/);
-  assert.match(mobile, /footer\.has-legal-links\s*\{\s*flex-shrink: 0;/);
   assert.match(css, /env\(safe-area-inset-top\)/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
   assert.doesNotMatch(css, /100vw/);
@@ -85,4 +83,22 @@ test('the game action row contains only the three supported controls at every wi
     /\.action-row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)\s+minmax\(0, 1fr\)\s+minmax\(0, 1\.4fr\)/s,
   );
   assert.match(css, /@media \(max-width: 640px\)[\s\S]*?\.action-row\s*\{[^}]*gap:/);
+});
+
+test('the footer follows intrinsic page content at all widths', () => {
+  assert.match(
+    layout,
+    /<main id="page"[^>]*>[\s\S]*?<\/main>[\s\S]*?{{template "footer.html" \.}}/,
+  );
+  const pageRules = [...css.matchAll(/#page([^{}]*)\{([^}]*)\}/g)].map(([, selector, rules]) => [
+    selector.trim(),
+    rules.trim(),
+  ]);
+  assert.deepEqual(pageRules, [
+    ['', 'flex: 1 0 auto;\n  min-width: 0;'],
+    ['', 'display: flex;\n    flex-direction: column;'],
+  ]);
+  assert.match(css, /footer:not\(\.has-legal-links\)\s*\{\s*display: none;/);
+  assert.match(css, /footer\s*\{[^}]*flex-shrink: 0;[^}]*margin-top: auto;/);
+  assert.doesNotMatch(css, /footer[^{}]*\{[^}]*position: (?:absolute|fixed)/);
 });

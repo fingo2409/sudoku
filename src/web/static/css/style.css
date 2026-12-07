@@ -472,7 +472,11 @@ h1 {
   text-align: center;
   font-size: 0.76rem;
 }
+footer:not(.has-legal-links) {
+  display: none;
+}
 footer {
+  flex-shrink: 0;
   margin-top: auto;
   padding: 45px 0 24px;
   color: var(--muted);
@@ -762,10 +766,7 @@ tbody tr:last-child td {
   }
   #page {
     display: flex;
-    flex: 1 1 0;
     flex-direction: column;
-    min-height: 0;
-    min-width: 0;
   }
   .game-meta {
     gap: 8px;
@@ -817,12 +818,10 @@ tbody tr:last-child td {
   .keyboard-hint {
     display: none;
   }
-  footer:not(.has-legal-links),
   .footer-caption {
     display: none;
   }
   footer.has-legal-links {
-    flex-shrink: 0;
     padding: 4px 0 10px;
   }
   .content-view {
