@@ -8,6 +8,6 @@
     "prettier:check": "prettier --check --config .prettierrc --ignore-path .prettierignore \"**/*.html\" \"**/*.css\" \"**/*.js\" \"**/*.json\" ../README.md"
   },
   "devDependencies": {
-    "prettier": "3.10.1"
+    "prettier": "3.10.2"
   }
 }
